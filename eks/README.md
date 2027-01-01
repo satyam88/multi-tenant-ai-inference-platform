@@ -1,5 +1,5 @@
 # The platform on AWS EKS
-Follow the [step-by-step guide](../docs/eks-step-by-step.md). `host-cluster/` and `tenants/` stay the same. This folder has only what is different on AWS.
+Follow the [step-by-step guide](../docs/step-by-step.md) and use the parts marked "On AWS EKS" or "only EKS". `host-cluster/` and `tenants/` stay the same. This folder has only what is different on AWS.
 
 | Order | File | What it does |
 |---|---|---|
