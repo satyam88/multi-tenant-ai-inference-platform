@@ -1,10 +1,10 @@
-# values.yaml - Argo CD on the host cluster, kept small for a laptop
+# values.yaml - Argo CD on the host cluster
 dex: { enabled: false }                      # no single sign-on in this lab
 notifications: { enabled: false }
 configs:
   params:
-    server.insecure: true                    # plain HTTP behind the host gateway; on AWS, HTTPS ends at the load balancer
-    controller.operation.processors: "2"     # do less at the same time, so the laptop stays responsive
+    server.insecure: true                    # HTTPS ends at the AWS load balancer
+    controller.operation.processors: "2"     # a few at a time, so the small virtual clusters stay responsive
     controller.status.processors: "4"
     controller.kubectl.parallelism.limit: "4"
     reposerver.parallelism.limit: "1"        # one Kustomize build at a time, or two builds download the same chart and clash

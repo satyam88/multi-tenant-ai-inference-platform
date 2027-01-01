@@ -1,4 +1,4 @@
-# gpu-operator-values.yaml - the real NVIDIA GPU Operator, on the HOST cluster only
+# values.yaml - the real NVIDIA GPU Operator, on the HOST cluster only
 driver: { enabled: false }                   # already inside the EKS GPU image
 toolkit: { enabled: false }                  # already inside the EKS GPU image
 dcgmExporter: { enabled: true }              # GPU metrics for the platform team's Prometheus

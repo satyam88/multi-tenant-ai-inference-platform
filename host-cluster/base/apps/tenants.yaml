@@ -10,7 +10,7 @@ spec:
   goTemplate: true
   generators:
     - git:
-        repoURL: https://github.com/satyam88/multi-tenant-ai-inference-platform.git
+        repoURL: https://github.com/your-github-name/multi-tenant-ai-inference-platform.git
         revision: main
         directories: [{ path: "tenant-cluster/overlays/*" }]
   template:
@@ -20,7 +20,7 @@ spec:
     spec:
       project: platform
       source:
-        repoURL: https://github.com/satyam88/multi-tenant-ai-inference-platform.git
+        repoURL: https://github.com/your-github-name/multi-tenant-ai-inference-platform.git
         targetRevision: main
         path: "{{.path.path}}/vcluster"
       destination: { name: in-cluster, namespace: "{{.path.basename}}" }
@@ -28,8 +28,6 @@ spec:
         - group: gateway.networking.k8s.io
           kind: HTTPRoute
           jqPathExpressions: [".spec.rules[].filters"]                     # vCluster Platform adds a filter, for its sleep mode
-        - kind: Service
-          jqPathExpressions: ['.spec.ports[] | select(.name == "kubelet") | .nodePort']      # Kubernetes picks this port
       syncPolicy:
         automated: { prune: true, selfHeal: true }
         syncOptions: [CreateNamespace=true, SkipDryRunOnMissingResource=true]
@@ -55,7 +53,7 @@ spec:
     spec:
       project: tenants
       source:
-        repoURL: https://github.com/satyam88/multi-tenant-ai-inference-platform.git
+        repoURL: https://github.com/your-github-name/multi-tenant-ai-inference-platform.git
         targetRevision: main
         path: "tenant-cluster/overlays/{{.name}}/inside"
       destination: { name: "{{.name}}", namespace: default }

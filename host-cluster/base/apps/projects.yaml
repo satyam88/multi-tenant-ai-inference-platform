@@ -7,7 +7,7 @@ metadata:
   annotations: { argocd.argoproj.io/sync-wave: "-1" }
 spec:
   description: The host cluster
-  sourceRepos: ["https://github.com/satyam88/multi-tenant-ai-inference-platform.git"]
+  sourceRepos: ["https://github.com/your-github-name/multi-tenant-ai-inference-platform.git"]
   destinations: [{ name: in-cluster, server: "https://kubernetes.default.svc", namespace: "*" }]
   clusterResourceWhitelist: [{ group: "*", kind: "*" }]
 ---
@@ -19,6 +19,6 @@ metadata:
   annotations: { argocd.argoproj.io/sync-wave: "-1" }
 spec:
   description: Only inside the tenants' virtual clusters, never on the host cluster
-  sourceRepos: ["https://github.com/satyam88/multi-tenant-ai-inference-platform.git"]
+  sourceRepos: ["https://github.com/your-github-name/multi-tenant-ai-inference-platform.git"]
   destinations: [{ name: "tenant-*", server: "https://tenant-*", namespace: "*" }]
   clusterResourceWhitelist: [{ group: "*", kind: "*" }]

@@ -1,5 +1,5 @@
-# values.yaml - Prometheus and Grafana of the platform team, on the host cluster
-alertmanager: { enabled: false }          # kept small for a laptop
+# prometheus-values.yaml - Prometheus and Grafana of the platform team, on the host cluster
+alertmanager: { enabled: false }          # kept small for the lab
 nodeExporter: { enabled: false }
 defaultRules: { create: false }
 kubeApiServer: { enabled: false }

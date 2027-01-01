@@ -20,11 +20,12 @@ iam:
 addons:
   - name: vpc-cni                            # gives every pod an address in the VPC
     configurationValues: '{"env": {"ANNOTATE_POD_IP": "true"}}'      # Calico reads the pod address from here
-  - name: coredns
-  - name: kube-proxy
-  - name: eks-pod-identity-agent
+  - name: coredns                            # turns Service names into addresses
+  - name: kube-proxy                         # sends Service traffic to the right pod
+  - name: eks-pod-identity-agent             # gives pods their own AWS permissions, without access keys
   - name: aws-ebs-csi-driver                 # disks for Prometheus, Grafana, Postgres and the vClusters
     useDefaultPodIdentityAssociations: true
+  - name: metrics-server                     # CPU and memory numbers for "kubectl top"
 
 managedNodeGroups:
   - name: main

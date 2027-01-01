@@ -1,4 +1,4 @@
-# root-laptop.yaml - the only application we apply by hand. It creates all the others
+# root.yaml - the only application we apply by hand. It creates all the others
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -7,9 +7,9 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/satyam88/multi-tenant-ai-inference-platform.git
+    repoURL: https://github.com/your-github-name/multi-tenant-ai-inference-platform.git
     targetRevision: main
-    path: host-cluster/overlays/laptop
+    path: host-cluster/base/apps                 # with a real GPU: host-cluster/overlays/real-gpu
   destination: { name: in-cluster, namespace: argocd }
   syncPolicy:
     automated: { prune: true, selfHeal: true }

@@ -8,7 +8,7 @@ metadata:
 spec:
   parentRefs:
     - { name: host-gateway, namespace: traefik }
-  hostnames: ["tenant-a.example.com", "grafana-tenant-a.example.com", "tenant-a.localhost", "grafana-tenant-a.localhost"]
+  hostnames: ["tenant-a.example.com", "grafana-tenant-a.example.com"]
   rules:
     - backendRefs:
         - { name: gateway-x-gateway-x-tenant-a, port: 80 }

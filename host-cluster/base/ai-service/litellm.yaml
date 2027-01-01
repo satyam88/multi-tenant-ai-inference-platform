@@ -136,7 +136,6 @@ metadata:
   namespace: ai-platform
   labels: { app: litellm }
 spec:
-  type: NodePort                                 # lab only: the admin reaches it on localhost:4000
   selector: { app: litellm }
   ports:
-    - { name: http, port: 4000, nodePort: 30400 }
+    - { name: http, port: 4000 }

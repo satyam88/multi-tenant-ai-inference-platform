@@ -1,5 +1,5 @@
 # monitoring-values.yaml - the tenant's own Prometheus and Grafana
-alertmanager: { enabled: false }          # kept small for a laptop
+alertmanager: { enabled: false }          # kept small for the lab
 nodeExporter: { enabled: false }
 defaultRules: { create: false }
 kubeApiServer: { enabled: false }

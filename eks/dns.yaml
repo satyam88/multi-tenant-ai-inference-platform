@@ -1,6 +1,7 @@
 # dns.yaml - CloudFormation: seven Route 53 names, all for the same load balancer
 AWSTemplateFormatVersion: "2010-09-09"
 Parameters:
+  Domain: { Type: String }
   HostedZoneId: { Type: "AWS::Route53::HostedZone::Id" }
   LoadBalancerDns: { Type: String }
   LoadBalancerZone: { Type: String }
@@ -10,10 +11,10 @@ Resources:
     Properties:
       HostedZoneId: !Ref HostedZoneId
       RecordSets:
-        - { Name: tenant-a.example.com, Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }
-        - { Name: grafana-tenant-a.example.com, Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }
-        - { Name: tenant-b.example.com, Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }
-        - { Name: grafana-tenant-b.example.com, Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }
-        - { Name: platform.example.com, Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }
-        - { Name: argocd.example.com, Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }
-        - { Name: grafana-platform.example.com, Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }
+        - { Name: !Sub "tenant-a.${Domain}", Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }
+        - { Name: !Sub "grafana-tenant-a.${Domain}", Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }
+        - { Name: !Sub "tenant-b.${Domain}", Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }
+        - { Name: !Sub "grafana-tenant-b.${Domain}", Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }
+        - { Name: !Sub "platform.${Domain}", Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }
+        - { Name: !Sub "argocd.${Domain}", Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }
+        - { Name: !Sub "grafana-platform.${Domain}", Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }

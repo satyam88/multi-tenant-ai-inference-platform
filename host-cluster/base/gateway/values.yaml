@@ -1,10 +1,7 @@
-# values.yaml - the host gateway: Traefik with Gateway API, reachable on laptop port 8080
+# values.yaml - the host gateway: Traefik with Gateway API
 service:
   spec:
-    type: NodePort
-ports:
-  web:
-    nodePort: 30080
+    type: ClusterIP                          # the AWS load balancer sends the traffic straight to the pod
 providers:
   kubernetesIngress: { enabled: false }
   kubernetesCRD: { enabled: false }

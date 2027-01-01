@@ -1,0 +1,12 @@
+# real-gpu - the base with the real NVIDIA GPU Operator and the real vLLM
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base/apps
+patches:
+  - target: { kind: Application, name: gpu-operator }
+    patch: |
+      - { op: replace, path: /spec/source/path, value: host-cluster/overlays/real-gpu/gpu-operator }
+  - target: { kind: Application, name: ai-service }
+    patch: |
+      - { op: replace, path: /spec/source/path, value: host-cluster/overlays/real-gpu/ai-service }

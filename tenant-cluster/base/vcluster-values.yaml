@@ -2,9 +2,6 @@
 controlPlane:
   # only one copy runs, so it needs no election. A lost one would restart the virtual cluster
   distro: { k8s: { controllerManager: { extraArgs: ["--leader-elect=false"] } } }
-  service:
-    spec:
-      type: NodePort                         # lab only: the tenant reaches its API from the laptop
   statefulSet:
     resources: { limits: { cpu: "2" } }      # the first installation needs more than 1
     persistence:
@@ -27,7 +24,7 @@ policies:
       requests.cpu: 4
       requests.memory: 8Gi
       count/pods: 20
-      services.nodeports: 2                  # the virtual cluster's own Service uses both
+      services.nodeports: 0                  # no open ports on the nodes
   networkPolicy:                             # the tenant's own pods can always talk to each other
     enabled: true
     controlPlane:

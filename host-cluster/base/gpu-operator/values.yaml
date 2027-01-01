@@ -1,4 +1,4 @@
-# fake-gpu-values.yaml - one simulated GPU node pool: 4 x T4
+# values.yaml - one simulated GPU node pool: 4 x T4
 topology:
   nodePoolLabelKey: run.ai/simulated-gpu-node-pool
   nodePools:

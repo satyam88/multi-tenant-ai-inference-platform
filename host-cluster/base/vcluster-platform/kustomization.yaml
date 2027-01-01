@@ -1,6 +1,8 @@
 # vcluster-platform - the web UI for the tenant clusters
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
+resources:
+  - route.yaml
 helmCharts:
   - name: vcluster-platform
     repo: https://charts.loft.sh

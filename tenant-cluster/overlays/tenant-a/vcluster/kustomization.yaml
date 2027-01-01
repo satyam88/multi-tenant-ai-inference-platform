@@ -12,5 +12,4 @@ helmCharts:
     skipTests: true
     valuesFile: ../../../base/vcluster-values.yaml
     valuesInline:                              # only what is different for this tenant
-      controlPlane: { service: { httpsNodePort: 30443 } }
       exportKubeConfig: { context: tenant-a, server: "https://localhost:8443" }

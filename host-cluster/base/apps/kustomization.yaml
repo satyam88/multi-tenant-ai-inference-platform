@@ -1,13 +1,12 @@
-# apps - everything that Argo CD installs on the host cluster
+# apps - everything that Argo CD installs on the host cluster. new-app.sh adds the lines
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - projects.yaml
   - gateway-api.yaml
-  - gpu-operator.yaml
   - gateway.yaml
+  - gpu-operator.yaml
   - monitoring.yaml
   - ai-service.yaml
   - vcluster-platform.yaml
-  - routes.yaml
   - tenants.yaml

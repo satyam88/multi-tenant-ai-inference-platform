@@ -7,15 +7,11 @@ Argo CD installs everything in `base/`, in this order. An application starts onl
 | 1 | `gateway` | The host gateway (Traefik) |
 | 2 | `monitoring` | Prometheus, Grafana, Tempo, OpenTelemetry Collector and two dashboards |
 | 3 | `ai-service` | vLLM, LiteLLM, Postgres and the network rules |
-| 4 | `vcluster-platform`, `routes` | The web UI for the tenant clusters, and the web addresses |
+| 4 | `vcluster-platform` | The web UI for the tenant clusters |
 | 5 | `apps/tenants.yaml` | The virtual clusters and the tenants' apps, from `tenant-cluster/` |
 
-`base/apps` has one Argo CD application for each folder. The overlays change only what is different:
+Each folder with a web page has its own `route.yaml`. `base/apps` has one Argo CD application for each folder, and `new-app.sh` writes them.
 
-| Overlay | What is different |
-|---|---|
-| `laptop` | Nothing |
-| `eks` | The address of the vCluster Platform UI |
-| `eks-gpu` | The `eks` overlay, with the real NVIDIA GPU Operator and the real vLLM |
+The overlay `real-gpu` changes only what is different with a real GPU: the real NVIDIA GPU Operator and the real vLLM.
 
-`create-secrets.sh` makes the passwords, which are not in Git. `real-gpu-examples/` has the MIG and time-slicing settings for a real GPU node.
+`create-secrets.sh` makes the passwords, which are not in Git. `real-gpu-examples/` has example settings for MIG and time-slicing.
