@@ -1,4 +1,4 @@
-# Multi-tenant AI inference platform on AWS EKS: step by step
+# Self-Managed Multi-Tenant AI Inference Platform on AWS EKS: step by step
 
 From an empty laptop to the clean-up. You write the files yourself, one step at a time. Click a file name to see its content. The idea and the architecture are in the [README](../README.md).
 

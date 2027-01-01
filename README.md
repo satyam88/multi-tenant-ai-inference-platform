@@ -1,6 +1,8 @@
-# Multi-Tenant AI Inference Platform
+# Self-Managed Multi-Tenant AI Inference Platform on AWS EKS
 
 Two tenants share one LLM on Kubernetes. Each tenant has its own virtual cluster, its own key and its own limits, so a noisy tenant cannot slow down the other one. **Argo CD** installs everything from this repository, with **Kustomize** folders for the host cluster and for the tenant clusters.
+
+**Self-managed** means that we run the model, the AI gateway and the tenant clusters ourselves, instead of using a service such as Amazon Bedrock. AWS still manages the EKS control plane.
 
 Everything runs on **AWS EKS**. The GPUs are **simulated** first, which saves money, and the last step uses a real NVIDIA T4.
 
