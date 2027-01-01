@@ -1,0 +1,7 @@
+# ai-service - vLLM, the AI gateway (LiteLLM) and its database
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - vllm.yaml
+  - litellm.yaml
+  - network.yaml

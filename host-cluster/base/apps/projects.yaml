@@ -1,0 +1,24 @@
+# projects.yaml - what each group of applications may do
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "-1" }
+spec:
+  description: The host cluster
+  sourceRepos: ["https://github.com/satyam88/multi-tenant-ai-inference-platform.git"]
+  destinations: [{ name: in-cluster, server: "https://kubernetes.default.svc", namespace: "*" }]
+  clusterResourceWhitelist: [{ group: "*", kind: "*" }]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: tenants
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "-1" }
+spec:
+  description: Only inside the tenants' virtual clusters, never on the host cluster
+  sourceRepos: ["https://github.com/satyam88/multi-tenant-ai-inference-platform.git"]
+  destinations: [{ name: "tenant-*", server: "https://tenant-*", namespace: "*" }]
+  clusterResourceWhitelist: [{ group: "*", kind: "*" }]

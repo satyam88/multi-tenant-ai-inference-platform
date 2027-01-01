@@ -1,0 +1,43 @@
+# vllm-gpu.yaml - changes the simulated vLLM into the real one, on the T4
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm
+  namespace: ai-platform
+spec:
+  replicas: 1                                # one GPU, one pod
+  template:
+    metadata:
+      annotations:
+        run.ai/simulated-gpu-utilization: null
+    spec:
+      enableServiceLinks: false              # else Kubernetes sets VLLM_PORT to an address, and vLLM stops with an error
+      nodeSelector: { alpha.eksctl.io/nodegroup-name: gpu }
+      tolerations:
+        - { key: nvidia.com/gpu, operator: Exists, effect: NoSchedule }
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.36.0
+          args: ["--model", "Qwen/Qwen2.5-1.5B-Instruct", "--port", "8000", "--max-num-seqs", "8",
+                 "--dtype", "half", "--max-model-len", "4096",       # half: a T4 has no bfloat16; 8 slots, as 2 x 4 in the simulated lab
+                 "--otlp-traces-endpoint", "http://otel-collector.monitoring:4318/v1/traces"]
+          env:                               # the real vLLM adds its own step to each trace
+            - { name: OTEL_SERVICE_NAME, value: vllm }
+            - { name: OTEL_EXPORTER_OTLP_TRACES_PROTOCOL, value: http/protobuf }
+          ports:
+            - { name: http, containerPort: 8000 }
+          startupProbe:                      # the first start downloads the model (about 3 GB)
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 10
+            failureThreshold: 90
+          readinessProbe:
+            httpGet: { path: /health, port: 8000 }
+          resources:
+            requests: { cpu: "2", memory: 8Gi }
+            limits:
+              nvidia.com/gpu: 1
+          volumeMounts:
+            - { name: shm, mountPath: /dev/shm }
+      volumes:
+        - name: shm
+          emptyDir: { medium: Memory, sizeLimit: 2Gi }

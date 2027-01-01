@@ -1,0 +1,11 @@
+# app - the tenant's chat app, its metrics and its dashboard
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespaces.yaml
+  - app.yaml
+  - monitor.yaml
+  - dashboard.yaml
+configMapGenerator:                            # new code gets a new name, so the app restarts by itself
+  - name: app-code
+    files: [app.py, load_client.py]

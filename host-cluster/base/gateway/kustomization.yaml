@@ -1,0 +1,11 @@
+# gateway - the host gateway (Traefik)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+helmCharts:
+  - name: traefik
+    repo: https://traefik.github.io/charts
+    version: 43.4.0
+    releaseName: traefik
+    namespace: traefik
+    skipTests: true
+    valuesFile: values.yaml

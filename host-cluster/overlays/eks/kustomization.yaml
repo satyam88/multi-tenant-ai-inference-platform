@@ -1,0 +1,9 @@
+# eks - like the laptop, but vCluster Platform gets its address on the internet
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base/apps
+patches:
+  - target: { kind: Application, name: vcluster-platform }
+    patch: |
+      - { op: replace, path: /spec/source/path, value: host-cluster/overlays/eks/vcluster-platform }

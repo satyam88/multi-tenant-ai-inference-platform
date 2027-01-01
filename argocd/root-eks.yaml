@@ -1,0 +1,16 @@
+# root-eks.yaml - the only application we apply by hand. It creates all the others
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/satyam88/multi-tenant-ai-inference-platform.git
+    targetRevision: main
+    path: host-cluster/overlays/eks
+  destination: { name: in-cluster, namespace: argocd }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    retry: { limit: 10, refresh: true, backoff: { duration: 15s, factor: 1, maxDuration: 3m } }

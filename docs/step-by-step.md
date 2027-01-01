@@ -1,8 +1,6 @@
 # Multi-tenant AI inference platform: step by step
 
-From an empty cluster to the clean-up, on a laptop or on AWS EKS. The idea and the architecture are in the [README](../README.md).
-
-> The sample outputs come from the laptop lab, which used other tenant names. The names are changed here to match this repo.
+From an empty cluster to the clean-up, on a laptop or on AWS EKS. Argo CD installs everything from Git. The idea and the architecture are in the [README](../README.md).
 
 ## 1. Choose where to run it
 
@@ -16,12 +14,12 @@ There is **one set of steps** for both places. Where a command is different, you
 | **Disks** | Laptop disk | EBS gp3 |
 | **Front door** | Port 8080, HTTP | **Network Load Balancer**, HTTPS with an ACM certificate |
 | **Names** | `tenant-a.localhost` | `tenant-a.example.com` in **Route 53** |
-| **GPU** | Simulated | Simulated first, then a real **T4** in Step 23 |
-| **Status** | Tested | Files and charts checked, **not run on AWS yet** |
+| **GPU** | Simulated | Simulated first, then a real **T4** in Step 21 |
+| **Status** | Tested | Files checked, **not run on AWS yet** |
 
 ![Users connect over HTTPS to a load balancer with an ACM certificate. Route 53 points the names to the load balancer. It sends the traffic to the EKS cluster: host gateway, two tenant vClusters and LiteLLM on two normal nodes, and vLLM on a GPU node in Part 2](eks.png)
 
-*The platform on AWS. Part 2 is Step 23*
+*The platform on AWS. Part 2 is Step 21*
 
 ### What does EKS cost?
 
@@ -36,25 +34,19 @@ Prices for Oregon (us-west-2), December 2026, without tax and data transfer:
 | GPU node, g4dn.xlarge, with its disk and IP address | 0.542 USD | 1.63 USD |
 | **Total with the real GPU** | **1.087 USD** | **3.26 USD** |
 
-**The cost starts in Step 2 and stops only when you finish Step 24.** If you forget it for one day, it costs about 13 USD, or 26 USD with the GPU node.
+**The cost starts in Step 3 and stops only when you finish Step 22.** If you forget it for one day, it costs about 13 USD, or 26 USD with the GPU node.
 
 ### What you need
 
-- **kubectl**, **Helm**, **Python 3** and **OpenSSL**. On Windows, use **Git Bash**.
-- This repo. Run every command from its root folder:
-
-  ```bash
-  git clone https://github.com/satyam88/multi-tenant-ai-inference-platform.git
-  cd multi-tenant-ai-inference-platform
-  ```
-
+- **Git**, **kubectl**, **Helm**, **Python 3** and **OpenSSL**. On Windows, use **Git Bash**.
+- A free **GitHub account**. Argo CD reads the files from your own copy of the project.
 - Free ports on your computer: **4000, 8443 and 8444**, and **8080** for the laptop lab.
 
 | Only for the laptop | Only for AWS EKS |
 |---|---|
-| **Docker** with at least **10 GB** of memory. The lab used about 8 GB in our test | **AWS CLI** and **eksctl**, and a user that may create EKS, EC2, IAM, CloudFormation, ACM and Route 53 resources |
+| **Docker** with at least **12 GB** of memory. The running lab uses about 8 GB, and needs more while it starts | **AWS CLI** and **eksctl**, and a user that may create EKS, EC2, IAM, CloudFormation, ACM and Route 53 resources |
 | **kind** | A **domain in Route 53**. The files use `example.com`, and you change it in Step 1 |
-| Stop your other kind clusters first, for example with `docker stop <name>-control-plane` | Quota: 8 vCPUs of **Running On-Demand Standard instances**. For Step 23 also 4 vCPUs of **Running On-Demand G and VT instances**. New accounts have 0, so ask some days before |
+| Stop your other kind clusters first, for example with `docker stop <name>-control-plane` | Quota: 8 vCPUs of **Running On-Demand Standard instances**. For Step 21 also 4 vCPUs of **Running On-Demand G and VT instances**. New accounts have 0, so ask some days before |
 
 For EKS, check the account and the two quotas:
 
@@ -64,65 +56,84 @@ aws service-quotas get-service-quota --region us-west-2 --service-code ec2 --quo
 aws service-quotas get-service-quota --region us-west-2 --service-code ec2 --quota-code L-DB2E81BA --query Quota.Value
 ```
 
-**Check:** the first command shows the account you want to use. The others show at least 8, and at least 4 for Step 23.
+**Check:** the first command shows the account you want to use. The others show at least 8, and at least 4 for Step 21.
 
 ## 2. Deploy the host cluster
 
-### Step 1: Load the settings
+### Step 1: Get your own copy of the project
 
-The later commands read the passwords from here. Do this again in **every new terminal**.
+Argo CD installs what it finds in **Git**. So you need your own copy on GitHub, which you can change:
 
-**On the laptop**
+- Open `https://github.com/satyam88/multi-tenant-ai-inference-platform` and press **Fork**. Keep the copy **public**, so Argo CD can read it without a password.
+
+Download your copy, and put its address in the files:
 
 ```bash
-export PLATFORM_PASSWORD=platform-1234 LITELLM_MASTER_KEY=sk-platform-1234
+GITHUB_USER=your-github-name
+git clone https://github.com/$GITHUB_USER/multi-tenant-ai-inference-platform.git
+cd multi-tenant-ai-inference-platform
+grep -rl 'github.com/satyam88' argocd host-cluster | xargs perl -pi -e "s|github.com/satyam88|github.com/$GITHUB_USER|g"
 ```
 
-**On AWS EKS**
-
-Use a **second clone**, so the keys of your laptop lab are not overwritten. Put your own domain in the files:
+**Only for EKS:** put your own domain in the files too. Use a **second clone** if you also keep the laptop lab, because each copy has its own passwords:
 
 ```bash
-git clone https://github.com/satyam88/multi-tenant-ai-inference-platform.git eks-lab
-cd eks-lab
 MY_DOMAIN=your-domain.com
-grep -rl 'example\.com' eks host-cluster tenants --include='*.yaml' | xargs perl -pi -e "s/example\.com/$MY_DOMAIN/g"
+grep -rl 'example\.com' eks host-cluster tenant-cluster --include='*.yaml' | xargs perl -pi -e "s/example\.com/$MY_DOMAIN/g"
 ```
 
-EKS is on the internet, so this file makes **random passwords**. It also keeps kubectl on this cluster only:
-
-<details><summary><code>eks/env.sh</code></summary>
+Send the changes to GitHub:
 
 ```bash
-# env.sh - settings for the EKS lab. Run this in EVERY new terminal, from the project folder:
-#   source eks/env.sh
-export AWS_REGION=us-west-2 AWS_PAGER=""           # no pager: every answer is printed at once
-export KUBECONFIG="$PWD/eks-kubeconfig.yaml"      # its own file, so no command can reach another cluster by mistake
-export DOMAIN=$(sed -n 's/^ *DomainName: "\*\.\([^"]*\)".*/\1/p' eks/certificate.yaml | head -1)
+git commit -am "use my own repository"
+git push
+```
+
+**Check:** on GitHub, `argocd/root-laptop.yaml` shows your own name in `repoURL`.
+
+### Step 2: Load the settings
+
+This file makes **random passwords** and keeps kubectl on this lab only. Load it in **every new terminal**:
+
+<details><summary><code>env.sh</code></summary>
+
+```bash
+# env.sh - settings for the lab. Run this in EVERY new terminal, from the root of the project:
+#   source env.sh laptop       or       source env.sh eks
+case "$1" in
+  laptop) export KUBECONFIG="$PWD/laptop-kubeconfig.yaml" WEB=http DOMAIN=localhost:8080 ;;
+  eks)    export KUBECONFIG="$PWD/eks-kubeconfig.yaml" WEB=https AWS_REGION=us-west-2 AWS_PAGER=""
+          export DOMAIN=$(sed -n 's/^ *DomainName: "\*\.\([^"]*\)".*/\1/p' eks/certificate.yaml) ;;
+  *)      echo "use: source env.sh laptop   or   source env.sh eks" ;;
+esac
+# each place has its own kubeconfig file, so no command can reach another cluster by mistake
 
 # random passwords, made once and kept in *.key files (git ignores them)
 [ -s platform.key ] || (umask 077; openssl rand -hex 12 > platform.key)
 [ -s master.key ]   || (umask 077; echo "sk-$(openssl rand -hex 16)" > master.key)
 export PLATFORM_PASSWORD=$(cat platform.key) LITELLM_MASTER_KEY=$(cat master.key)
-
-echo "region: $AWS_REGION   domain: $DOMAIN   kubeconfig: $KUBECONFIG"
+echo "web: $WEB://...$DOMAIN   kubeconfig: $KUBECONFIG"
 ```
 
 </details>
 
-```bash
-source eks/env.sh
-```
-
-**Check:** the line shows your region, your domain and a kubeconfig file inside this folder.
-
-If the laptop lab is running, stop it. It uses the same ports:
+**On the laptop**
 
 ```bash
-docker stop tenant-lab-worker tenant-lab-control-plane
+source env.sh laptop
 ```
 
-### Step 2: Create the cluster
+**On AWS EKS**
+
+```bash
+source env.sh eks
+```
+
+**Check:** the last line shows your web address and a kubeconfig file inside this folder.
+
+> The passwords are in files that end with `.key`. Git ignores them, so they never reach GitHub.
+
+### Step 3: Create the cluster
 
 **On the laptop**
 
@@ -153,7 +164,7 @@ kubectl get nodes
 
 **On AWS EKS**
 
-**The cost starts here.** It takes about 20 minutes. `eks/cluster.yaml` asks for Kubernetes 1.36, two `m6i.xlarge` nodes, and a GPU node group with 0 nodes.
+**The cost starts here.** It takes about 20 minutes. `eks/cluster.yaml` asks for Kubernetes 1.36, two `m6i.xlarge` nodes, and a GPU node group with 0 nodes. If the laptop lab is running, stop it first, because it uses the same ports.
 
 ```bash
 eksctl create cluster -f eks/cluster.yaml --install-nvidia-plugin=false
@@ -163,9 +174,9 @@ kubectl get nodes
 
 **Check:** in both places, two nodes are `Ready`. The label tells one of them to pretend that it has 4 GPUs.
 
-### Step 3: Prepare AWS (only EKS)
+### Step 4: Prepare AWS (only EKS)
 
-On the laptop, go to Step 4.
+On the laptop, go to Step 5. These things belong to AWS, so we install them before Argo CD.
 
 **A. Disks and network rules**
 
@@ -186,7 +197,7 @@ kubectl get tigerastatus
 
 **B. The load balancer controller**
 
-It creates the AWS load balancer when we install the host gateway in Step 5:
+It creates the AWS load balancer in Step 8:
 
 ```bash
 VPC=$(aws eks describe-cluster --name tenant-lab-eks --query cluster.resourcesVpcConfig.vpcId --output text)
@@ -215,187 +226,336 @@ echo $CERT
 
 **Check:** you see an address that starts with `arn:aws:acm`.
 
-### Step 4: GPU Operator and DCGM (simulated)
+### Step 5: Install Argo CD
+
+Argo CD is the only tool of the platform that we install by hand:
 
 ```bash
-helm upgrade -i gpu-operator oci://ghcr.io/run-ai/fake-gpu-operator/fake-gpu-operator --version 0.2.1 -n gpu-operator --create-namespace -f host-cluster/1-gpu/fake-gpu-values.yaml
-kubectl get nodes -o custom-columns='NODE:.metadata.name,GPUS:.status.allocatable.nvidia\.com/gpu'
+helm upgrade -i argocd argo-cd --repo https://argoproj.github.io/argo-helm --version 10.21.2 -n argocd --create-namespace -f argocd/values.yaml
+kubectl rollout status deployment/argocd-server -n argocd
+kubectl get pods -n argocd
 ```
 
-**Check:** after about a minute, one node shows `4`.
+**Check:** all pods are `Running`. One pod called `redis-secret-init` may say `Completed`.
 
-### Step 5: Gateway API and the host gateway
+The important settings in `argocd/values.yaml`:
 
-**Gateway API** is the newer replacement for Ingress. The platform team owns the **Gateway** (the door), and each app has an **HTTPRoute** (the sign on the door). **Traefik** does the work.
+- `--enable-helm`: Kustomize may use Helm charts. Most of our tools are charts
+- `timeout.reconciliation`: look for changes in Git every minute
+- `health check for Application`: wait until one application is healthy before the next one starts
+
+### Step 6: Create the passwords
+
+Everybody can read a public repository, so **passwords never go to Git**. This script creates them in the cluster:
+
+<details><summary><code>host-cluster/create-secrets.sh</code></summary>
 
 ```bash
-kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml
+#!/usr/bin/env bash
+# create-secrets.sh - the passwords of the platform team. They are not in Git, so we create them before Argo CD starts
+set -euo pipefail
+new() { kubectl create "$@" --dry-run=client -o yaml | kubectl apply -f -; }
+for ns in ai-platform monitoring vcluster-platform; do new namespace $ns; done
+
+new secret generic grafana-login -n monitoring --from-literal=admin-user=admin --from-literal=admin-password="$PLATFORM_PASSWORD"
+new secret generic platform-admin -n vcluster-platform --from-literal=password="$PLATFORM_PASSWORD"
+
+# the database keeps its first password, so this Secret is created only once
+kubectl get secret litellm -n ai-platform >/dev/null 2>&1 || {
+  DB=$(openssl rand -hex 12)
+  new secret generic litellm -n ai-platform --from-literal=LITELLM_MASTER_KEY="$LITELLM_MASTER_KEY" \
+    --from-literal=DB_PASSWORD="$DB" --from-literal=DATABASE_URL="postgresql://litellm:$DB@litellm-db:5432/litellm"
+}
 ```
+
+</details>
+
+```bash
+./host-cluster/create-secrets.sh
+```
+
+> In a company, a tool such as **External Secrets** brings the passwords from a safe store, for example AWS Secrets Manager.
+
+### Step 7: Let Argo CD install the platform
+
+Now we apply **one file**. It points to the overlay of your place, and Argo CD does the rest:
+
+<details><summary><code>argocd/root-laptop.yaml</code></summary>
+
+```yaml
+# root-laptop.yaml - the only application we apply by hand. It creates all the others
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/satyam88/multi-tenant-ai-inference-platform.git
+    targetRevision: main
+    path: host-cluster/overlays/laptop
+  destination: { name: in-cluster, namespace: argocd }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    retry: { limit: 10, refresh: true, backoff: { duration: 15s, factor: 1, maxDuration: 3m } }
+```
+
+</details>
 
 **On the laptop**
 
 ```bash
-helm upgrade -i traefik traefik --repo https://traefik.github.io/charts --version 43.4.0 -n traefik --create-namespace -f host-cluster/2-gateway/values.yaml
+kubectl apply -f argocd/root-laptop.yaml
 ```
 
 **On AWS EKS**
 
-The file `eks/gateway-values.yaml` adds the load balancer and HTTPS. Only **your own IP address** can open it:
+```bash
+kubectl apply -f argocd/root-eks.yaml
+```
+
+**In both places**
+
+```bash
+kubectl get applications -n argocd
+```
+
+Output:
+
+```text
+NAME                SYNC STATUS   HEALTH STATUS
+ai-service          Synced        Healthy
+gateway             Synced        Healthy
+gateway-api         Synced        Healthy
+gpu-operator        Synced        Healthy
+monitoring          Synced        Healthy
+root                Synced        Healthy
+routes              Synced        Healthy
+tenant-a-vcluster   OutOfSync     Degraded
+tenant-b-vcluster   OutOfSync     Degraded
+vcluster-platform   Synced        Healthy
+```
+
+**Check:** repeat the command until all of them are `Synced` and `Healthy`. On the laptop it took about 7 minutes, mostly for the images. The two `tenant` lines stay `Degraded` until Step 10. That is correct: the route is there, but the tenant's own gateway is not.
+
+| Order | Application | What it installs |
+|---|---|---|
+| 0 | `gateway-api`, `gpu-operator` | The Gateway API types. The simulated GPU Operator and DCGM |
+| 1 | `gateway` | **Traefik**, the host gateway. **Gateway API** is the newer replacement for Ingress |
+| 2 | `monitoring` | Prometheus and Grafana. **OpenTelemetry Collector** receives the traces, and **Tempo** stores them |
+| 3 | `ai-service` | 2 vLLM pods with 4 slots each, so **8 requests at a time**. LiteLLM with Postgres, and the network rules |
+| 4 | `vcluster-platform`, `routes` | The web UI for the tenant clusters, and the web addresses |
+| 5 | `tenant-a-vcluster`, `tenant-b-vcluster` | The two virtual clusters |
+
+The order comes from `sync-wave` in `host-cluster/base/apps`. This is how one folder of the base looks:
+
+<details><summary><code>host-cluster/base/gateway/kustomization.yaml</code></summary>
+
+```yaml
+# gateway - the host gateway (Traefik)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+helmCharts:
+  - name: traefik
+    repo: https://traefik.github.io/charts
+    version: 43.4.0
+    releaseName: traefik
+    namespace: traefik
+    skipTests: true
+    valuesFile: values.yaml
+```
+
+</details>
+
+### Step 8: The load balancer and the names (only EKS)
+
+On the laptop, go to Step 9. The names `*.localhost` work without any setup.
+
+The certificate and your IP address are different for everybody, so this part is not in Git. Only **your own IP address** can open the lab:
 
 ```bash
 MY_IP=$(curl -s https://checkip.amazonaws.com)
-sed "s|CERT_ARN|$CERT|; s|MY_IP|$MY_IP|" eks/gateway-values.yaml | helm upgrade -i traefik traefik --repo https://traefik.github.io/charts --version 43.4.0 -n traefik --create-namespace -f host-cluster/2-gateway/values.yaml -f -
-kubectl get svc traefik -n traefik
+sed "s|CERT_ARN|$CERT|; s|MY_IP|$MY_IP|" eks/load-balancer.yaml | kubectl apply -f -
+kubectl get svc public -n traefik
 ```
 
-**Check:** on EKS, `EXTERNAL-IP` shows a name that ends with `amazonaws.com`.
-
-### Step 6: The names in Route 53 (only EKS)
-
-On the laptop, go to Step 7. The names `*.localhost` work without any setup.
+**Check:** `EXTERNAL-IP` shows a name that ends with `amazonaws.com`. Now point the names to it:
 
 ```bash
 aws elbv2 wait load-balancer-available --names tenant-lab-eks
 LB_DNS=$(aws elbv2 describe-load-balancers --names tenant-lab-eks --query 'LoadBalancers[0].DNSName' --output text)
 LB_ZONE=$(aws elbv2 describe-load-balancers --names tenant-lab-eks --query 'LoadBalancers[0].CanonicalHostedZoneId' --output text)
 aws cloudformation deploy --stack-name tenant-lab-dns --template-file eks/dns.yaml --parameter-overrides HostedZoneId=$ZONE LoadBalancerDns=$LB_DNS LoadBalancerZone=$LB_ZONE
-curl -s -o /dev/null -w '%{http_code}\n' https://tenant-a.$DOMAIN
+curl -s -o /dev/null -w '%{http_code}\n' https://argocd.$DOMAIN
 ```
 
-**Check:** the last command shows **404**. That is correct: the door is open, but there is no tenant yet. If it shows `000`, wait a few minutes.
+**Check:** the last command shows **200**. If it shows `000`, wait a few minutes.
 
-- All six names point to **one** load balancer. The host gateway reads the name and picks the tenant, so you pay for one only.
+- All seven names point to **one** load balancer. The host gateway reads the name and picks the tenant, so you pay for one only.
 - We write `grafana-tenant-a`, not `grafana.tenant-a`, because a wildcard certificate covers only **one** level.
 
-### Step 7: The model and the AI gateway
+### Step 9: Open Argo CD
 
-`sed` puts the admin key from Step 1 into the file:
-
-```bash
-kubectl create namespace ai-platform
-sed "s|sk-platform-1234|$LITELLM_MASTER_KEY|" host-cluster/3-ai-service/litellm.yaml | kubectl apply -f -
-kubectl apply -f host-cluster/3-ai-service/vllm.yaml -f host-cluster/3-ai-service/network.yaml
-kubectl get pods -n ai-platform
-```
-
-**Check:** all four pods are `Running`. On the laptop it took about 4 minutes, mostly for the images.
-
-| File | What it creates |
-|---|---|
-| `vllm.yaml` | 2 vLLM pods (simulated), 1 GPU and 4 batch slots each: **8 requests at a time** |
-| `litellm.yaml` | LiteLLM with the limits every tenant gets, and Postgres with a small disk for the tenant keys and spend |
-| `network.yaml` | Only LiteLLM and the platform's Prometheus can reach vLLM |
-
-### Step 8: Monitoring and tracing for the platform team
+This prints the address and the first password. The user is `admin`:
 
 ```bash
-kubectl create namespace monitoring
-kubectl create secret generic grafana-login -n monitoring --from-literal=admin-user=admin --from-literal=admin-password=$PLATFORM_PASSWORD
-helm upgrade -i monitoring kube-prometheus-stack --repo https://prometheus-community.github.io/helm-charts --version 94.6.0 -n monitoring -f host-cluster/4-monitoring/values.yaml
-kubectl apply -f host-cluster/4-monitoring/monitors.yaml
-kubectl apply -n monitoring -f host-cluster/4-monitoring/dashboard.yaml -f host-cluster/4-monitoring/dashboard-gpu.yaml
+echo $WEB://argocd.$DOMAIN
+kubectl get secret argocd-initial-admin-secret -n argocd -o jsonpath='{.data.password}' | base64 -d; echo
 ```
 
-**OpenTelemetry** is the open standard for traces. A **trace** follows one request through every part of the platform. The **Collector** receives the traces, and **Tempo** stores them:
+**Check:** you see every application. The buttons at the top change between cards and a list. Open `root` to see how it created the others.
+
+![Argo CD web page with the applications of the platform and of both tenants, all Synced and Healthy](argocd.png)
+
+*The list in Argo CD after Step 10, when the tenants are connected too*
+
+**Only for EKS:** the admin page of LiteLLM and the tenants' Kubernetes APIs are not on the internet. This script brings them to your laptop. Open a **second terminal** in the same folder and leave it running:
 
 ```bash
-helm upgrade -i tempo tempo --repo https://grafana-community.github.io/helm-charts --version 3.2.2 -n monitoring -f host-cluster/4-monitoring/tempo-values.yaml
-helm upgrade -i otel-collector opentelemetry-collector --repo https://open-telemetry.github.io/opentelemetry-helm-charts --version 0.185.0 -n monitoring -f host-cluster/4-monitoring/otel-collector-values.yaml
-kubectl get pods -n monitoring
+source env.sh eks
+./eks/port-forward.sh
 ```
 
-**Check:** all pods are `Running`.
+## 3. Deploy the tenant clusters
 
-### Step 9: The vCluster Platform UI
+### Step 10: Connect the tenants
+
+Argo CD has already created both virtual clusters. But it does not have their **keys** yet, so it cannot install anything inside them. This script does three things for one tenant:
+
+<details><summary><code>tenant-cluster/connect.sh</code></summary>
 
 ```bash
-kubectl create namespace vcluster-platform
-kubectl create secret generic platform-admin -n vcluster-platform --from-literal=password=$PLATFORM_PASSWORD
-```
+#!/usr/bin/env bash
+# connect.sh <tenant> - connects a new virtual cluster to Argo CD and creates the tenant's secrets
+set -euo pipefail
+T=$1; K="kubectl --kubeconfig $T-kubeconfig.yaml"
+new() { "$@" --dry-run=client -o yaml; }
+part() { kubectl get secret "vc-$T" -n "$T" -o jsonpath="{.data.$1}"; }
 
-**On the laptop**
+# 1. the tenant's kubeconfig
+(umask 077; part config | base64 -d > "$T-kubeconfig.yaml")
 
-<details><summary><code>host-cluster/5-vcluster-platform/values.yaml</code></summary>
+# 2. the tenant's secrets, inside the virtual cluster. They are not in Git
+[ -s "$T-grafana.key" ] || (umask 077; openssl rand -hex 12 > "$T-grafana.key")
+new $K create namespace monitoring | $K apply -f -
+new $K create secret generic grafana-login -n monitoring --from-literal=admin-user=admin --from-literal=admin-password="$(cat "$T-grafana.key")" | $K apply -f -
+[ -s "$T.key" ] || python3 tenant-cluster/tenant_key.py create "$T"
+new $K create secret generic ai-key --from-literal=TENANT="$T" --from-literal=API_KEY="$(cat "$T.key")" | $K apply -f -
 
-```yaml
-# values.yaml - vCluster Platform: one web UI for all the tenant clusters
-admin:
-  username: admin
-  passwordSecretRef: { name: platform-admin, key: password }
-env:
-  DISABLE_LOFT_ROUTER: "true"                # do not publish this UI on the internet through the vendor's domain
-config:
-  loftHost: platform.localhost:8080          # the address of the UI; on AWS: platform.example.com
-resources:                                   # smaller than the default, for a laptop
-  requests: { cpu: 100m, memory: 512Mi }
-  limits: { cpu: "2", memory: 2Gi }
+# 3. register the virtual cluster in Argo CD. The label "type: tenant" starts the tenant's applications
+kubectl apply -f - <<Y
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cluster-$T
+  namespace: argocd
+  labels: { argocd.argoproj.io/secret-type: cluster, type: tenant }
+stringData:
+  name: $T
+  server: https://$T.$T                     # a name that is in the certificate of the virtual cluster
+  config: |
+    { "tlsClientConfig": { "caData": "$(part 'certificate-authority')", "certData": "$(part 'client-certificate')", "keyData": "$(part 'client-key')" } }
+Y
 ```
 
 </details>
 
-```bash
-helm upgrade -i vcluster-platform vcluster-platform --repo https://charts.loft.sh --version 5.0.1 -n vcluster-platform -f host-cluster/5-vcluster-platform/values.yaml
-```
-
-**On AWS EKS**
-
-One more file sets the address to `platform.example.com`:
+First **Tenant A**:
 
 ```bash
-helm upgrade -i vcluster-platform vcluster-platform --repo https://charts.loft.sh --version 5.0.1 -n vcluster-platform -f host-cluster/5-vcluster-platform/values.yaml -f eks/platform-values.yaml
+./tenant-cluster/connect.sh tenant-a
+kubectl get applications -n argocd
 ```
 
-**In both places**
+**Check:** there is a new application, `tenant-a-apps`. Wait until it is `Synced` and `Healthy`, and then `tenant-a-vcluster` is `Healthy` too. It took 2 to 4 minutes. Then connect **Tenant B**:
 
 ```bash
-kubectl rollout status deployment/loft -n vcluster-platform --timeout=10m
-kubectl apply -f host-cluster/2-gateway/routes.yaml
+./tenant-cluster/connect.sh tenant-b
+kubectl get applications -n argocd
 ```
 
-- Open `http://platform.localhost:8080`, or on EKS `https://platform.example.com`.
-- The user is `admin`. The password is `platform-1234`, or on EKS the text in the file `platform.key`.
-- The first time, activate it with your **email address**. The Free plan needs an account but no card.
+Output:
 
-> The platform contacts the vendor's licence server and sends usage data. A new install must be activated again.
-
-### Step 10: Open the tunnel (only EKS)
-
-On the laptop, go to Step 11. On EKS, the admin page of LiteLLM and the tenants' Kubernetes APIs are not on the internet. This script brings them to your laptop. Open a **second terminal** in the same folder and leave it running:
-
-```bash
-source eks/env.sh
-./eks/port-forward.sh
+```text
+NAME                SYNC STATUS   HEALTH STATUS
+ai-service          Synced        Healthy
+gateway             Synced        Healthy
+gateway-api         Synced        Healthy
+gpu-operator        Synced        Healthy
+monitoring          Synced        Healthy
+root                Synced        Healthy
+routes              Synced        Healthy
+tenant-a-apps       Synced        Healthy
+tenant-a-vcluster   Synced        Healthy
+tenant-b-apps       Synced        Healthy
+tenant-b-vcluster   Synced        Healthy
+vcluster-platform   Synced        Healthy
 ```
 
-> It shows nothing, and the tenant ports work only after Step 11 creates the tenants. Go back to the **first terminal** for the next steps.
+This one application installed the tenant's **own gateway**, its **own Prometheus and Grafana**, and its **chat app**. The same base is used for both tenants:
 
-## 3. Deploy the tenants
-
-Do Steps 11 to 15 for **Tenant A**. Then set `T=tenant-b` and do them again for **Tenant B**.
-
-```bash
-T=tenant-a
-```
-
-### Step 11: Create the virtual cluster
-
-<details><summary><code>tenants/tenant-a/vcluster.yaml</code></summary>
+<details><summary><code>tenant-cluster/overlays/tenant-a/inside/kustomization.yaml</code></summary>
 
 ```yaml
-# vcluster.yaml - Tenant A's virtual cluster (installed by the platform team on the HOST cluster)
+# Tenant A's own tools and app, INSIDE its virtual cluster
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml
+  - ../../../base/app
+  - routes.yaml
+helmCharts:
+  - name: traefik
+    repo: https://traefik.github.io/charts
+    version: 43.4.0
+    releaseName: gateway
+    namespace: gateway
+    skipTests: true
+    valuesFile: ../../../base/gateway-values.yaml
+    valuesInline:
+      tracing: { serviceName: tenant-a-gateway }
+  - name: kube-prometheus-stack
+    repo: https://prometheus-community.github.io/helm-charts
+    version: 94.6.0
+    releaseName: monitoring
+    namespace: monitoring
+    includeCRDs: true
+    skipTests: true
+    valuesFile: ../../../base/monitoring-values.yaml
+patches:
+  - target: { kind: CustomResourceDefinition }    # install the resource types before the things that use them
+    patch: |
+      apiVersion: apiextensions.k8s.io/v1
+      kind: CustomResourceDefinition
+      metadata:
+        name: all
+        annotations: { argocd.argoproj.io/sync-wave: "-1", argocd.argoproj.io/sync-options: ServerSideApply=true }
+```
+
+</details>
+
+The keys have **no limits** yet. We add the limits in Step 18.
+
+### Step 11: What a tenant may do
+
+The limits and the network rules of every virtual cluster are in one file:
+
+<details><summary><code>tenant-cluster/base/vcluster-values.yaml</code></summary>
+
+```yaml
+# vcluster-values.yaml - the same for every tenant: limits, network rules, and the shared services it can see
 controlPlane:
+  # only one copy runs, so it needs no election. A lost one would restart the virtual cluster
+  distro: { k8s: { controllerManager: { extraArgs: ["--leader-elect=false"] } } }
   service:
     spec:
       type: NodePort                         # lab only: the tenant reaches its API from the laptop
-    httpsNodePort: 30443
   statefulSet:
+    resources: { limits: { cpu: "2" } }      # the first installation needs more than 1
     persistence:
       volumeClaim:
         size: 1Gi
-
-exportKubeConfig:
-  context: tenant-a
-  server: https://localhost:8443
 
 networking:
   replicateServices:
@@ -451,64 +611,9 @@ policies:
 - `resourceQuota`: the most a tenant can take: 1 GPU, 4 CPUs and 8 GB of memory
 - `networkPolicy`: closes the network, except the host gateway (in), and the AI gateway and trace collector (out)
 
-```bash
-helm upgrade -i $T vcluster --repo https://charts.loft.sh --version 0.38.1 -n $T --create-namespace -f tenants/$T/vcluster.yaml
-kubectl rollout status statefulset/$T -n $T --timeout=10m
-```
+There are two doors to an app. The **host gateway** sends all addresses of Tenant A to Tenant A's own gateway:
 
-vCluster saves a kubeconfig in a Secret. Save it to a file, as you would before giving it to the tenant:
-
-```bash
-kubectl get secret vc-$T -n $T -o jsonpath='{.data.config}' | base64 -d > $T-kubeconfig.yaml
-kubectl --kubeconfig $T-kubeconfig.yaml get namespaces
-```
-
-**Check:** you see only a few namespaces, and not `ai-platform`. You are now inside the tenant's own cluster.
-
-CoreDNS is already inside. From here on, `--kubeconfig $T-kubeconfig.yaml` means **we work as the tenant**.
-
-### Step 12: The tenant's own gateway
-
-```bash
-kubectl --kubeconfig $T-kubeconfig.yaml apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml
-helm --kubeconfig $T-kubeconfig.yaml upgrade -i gateway traefik --repo https://traefik.github.io/charts --version 43.4.0 -n gateway --create-namespace -f tenants/$T/gateway-values.yaml
-```
-
-With plain namespaces, a tenant could not install these CRDs by itself. In its own cluster it can.
-
-### Step 13: The tenant's own Prometheus and Grafana
-
-Each tenant gets its own random password, saved in a file:
-
-```bash
-openssl rand -hex 12 > $T-grafana.key
-kubectl --kubeconfig $T-kubeconfig.yaml create namespace monitoring
-kubectl --kubeconfig $T-kubeconfig.yaml create secret generic grafana-login -n monitoring --from-literal=admin-user=admin --from-literal=admin-password=$(cat $T-grafana.key)
-helm --kubeconfig $T-kubeconfig.yaml upgrade -i monitoring kube-prometheus-stack --repo https://prometheus-community.github.io/helm-charts --version 94.6.0 -n monitoring -f tenants/$T/monitoring-values.yaml
-```
-
-### Step 14: The tenant's key and app
-
-The platform team creates the key in LiteLLM. For now it has **no limits**:
-
-```bash
-python3 host-cluster/3-ai-service/tenant_key.py create $T
-```
-
-The tenant deploys a small web app that sends questions to `http://ai-gateway:4000`:
-
-```bash
-kubectl --kubeconfig $T-kubeconfig.yaml create secret generic ai-key --from-literal=TENANT=$T --from-literal=API_KEY=$(cat $T.key)
-kubectl --kubeconfig $T-kubeconfig.yaml create configmap app-code --from-file=tenants/$T/app.py --from-file=tenants/$T/load_client.py
-kubectl --kubeconfig $T-kubeconfig.yaml apply -f tenants/$T/app.yaml -f tenants/$T/monitor.yaml
-kubectl --kubeconfig $T-kubeconfig.yaml apply -n monitoring -f tenants/$T/dashboard.yaml
-```
-
-### Step 15: The web addresses
-
-There are two doors. The **host gateway** sends all Tenant A addresses to Tenant A's own gateway:
-
-<details><summary><code>tenants/tenant-a/host-route.yaml</code></summary>
+<details><summary><code>tenant-cluster/overlays/tenant-a/vcluster/host-route.yaml</code></summary>
 
 ```yaml
 # host-route.yaml - Tenant A's addresses (applied by the platform team on the HOST cluster)
@@ -529,11 +634,9 @@ spec:
 
 </details>
 
-`gateway-x-gateway-x-tenant-a` is the name vCluster gives Tenant A's gateway Service on the host: **service-x-namespace-x-vcluster**. Here the Service and its namespace are both called `gateway`.
+`gateway-x-gateway-x-tenant-a` is the name vCluster gives the tenant's gateway Service on the host: **service-x-namespace-x-vcluster**. **Tenant A's gateway** decides what each address opens:
 
-**Tenant A's gateway** decides what each address opens:
-
-<details><summary><code>tenants/tenant-a/routes.yaml</code></summary>
+<details><summary><code>tenant-cluster/overlays/tenant-a/inside/routes.yaml</code></summary>
 
 ```yaml
 # routes.yaml - Tenant A decides what each of its addresses opens (inside the virtual cluster)
@@ -566,79 +669,79 @@ spec:
 
 </details>
 
-```bash
-kubectl apply -f tenants/$T/host-route.yaml
-kubectl --kubeconfig $T-kubeconfig.yaml apply -f tenants/$T/routes.yaml
-kubectl --kubeconfig $T-kubeconfig.yaml rollout status deployment/chat-app
-```
-
-Ask a question, **on the laptop**:
+Ask a question:
 
 ```bash
-curl "http://$T.localhost:8080/ask?q=Hello"
+curl "$WEB://tenant-a.$DOMAIN/ask?q=Hello"
+curl "$WEB://tenant-b.$DOMAIN/ask?q=Hello"
 ```
 
-or **on AWS EKS**:
+**Check:** each answer has the tenant's name in it. The text itself is only sample text, because the model is simulated.
+
+### Step 12: Show both in the vCluster Platform UI
+
+- Print the address with `echo $WEB://platform.$DOMAIN` and open it.
+- The user is `admin`. The password is in the file `platform.key`.
+- The first time, activate it with your **email address**. The Free plan needs an account but no card.
+
+> The platform contacts the vendor's licence server and sends usage data. A new install must be activated again.
+
+After the activation, register both tenants. `connect_platform_ui.py` gives each virtual cluster its own connection key and restarts it:
 
 ```bash
-curl "https://$T.$DOMAIN/ask?q=Hello"
+kubectl apply -f tenant-cluster/platform-ui.yaml
+python3 tenant-cluster/connect_platform_ui.py tenant-a
+python3 tenant-cluster/connect_platform_ui.py tenant-b
 ```
 
-**Check:** the answer has the tenant's name in it. The text itself is only sample text, because the model is simulated.
+**Check:** open **Clusters** in the UI. After about a minute both tenants are **Running**.
 
-**Now set** `T=tenant-b` **and repeat Steps 11 to 15.**
+## 4. Work with GitOps
 
-### Step 16: Register both in vCluster Platform
+### Step 13: Change something in Git
 
-<details><summary><code>host-cluster/5-vcluster-platform/tenants.yaml</code></summary>
-
-```yaml
-# tenants.yaml - registers the tenants' virtual clusters in vCluster Platform
-# external: true = the platform shows and opens them; Helm still installs and upgrades them
-apiVersion: management.loft.sh/v1
-kind: VirtualClusterInstance
-metadata:
-  name: tenant-a
-  namespace: p-default                       # the project "Default Project"
-spec:
-  displayName: Tenant A
-  external: true
-  template:
-    helmRelease:
-      chart: { version: 0.38.1 }
-  owner: { user: admin }
-  clusterRef: { cluster: loft-cluster, namespace: tenant-a, virtualCluster: tenant-a }
----
-apiVersion: management.loft.sh/v1
-kind: VirtualClusterInstance
-metadata:
-  name: tenant-b
-  namespace: p-default
-spec:
-  displayName: Tenant B
-  external: true
-  template:
-    helmRelease:
-      chart: { version: 0.38.1 }
-  owner: { user: admin }
-  clusterRef: { cluster: loft-cluster, namespace: tenant-b, virtualCluster: tenant-b }
-```
-
-</details>
-
-`connect_tenant.py` gives each virtual cluster its own connection key and restarts it:
+From now on, a change is a **commit**. In `tenant-cluster/base/app/app.yaml` change `replicas: 1` to `replicas: 2`, and send it to GitHub:
 
 ```bash
-kubectl apply -f host-cluster/5-vcluster-platform/tenants.yaml
-python3 host-cluster/5-vcluster-platform/connect_tenant.py tenant-a
-python3 host-cluster/5-vcluster-platform/connect_tenant.py tenant-b
+perl -pi -e 's/replicas: 1 /replicas: 2 /' tenant-cluster/base/app/app.yaml
+git commit -am "two copies of the chat app"
+git push
 ```
 
-Open **Clusters** in the UI. Both tenants are Running.
+Wait a minute or two, or press **Refresh** in Argo CD. Then look at both tenants:
 
-## 4. Look from both sides
+```bash
+kubectl --kubeconfig tenant-a-kubeconfig.yaml get deployment chat-app
+kubectl --kubeconfig tenant-b-kubeconfig.yaml get deployment chat-app
+```
 
-### Step 17: See the platform and open it
+**Check:** both show `2/2`. One line in the **base** changed every tenant. For only one tenant, make the change in its **overlay**.
+
+To go back, undo the commit. The history in Git shows who changed what, and when:
+
+```bash
+git revert --no-edit HEAD
+git push
+```
+
+### Step 14: Change something by hand
+
+Delete the app in Tenant A's cluster, as if it was a mistake, and look again after some seconds:
+
+```bash
+kubectl --kubeconfig tenant-a-kubeconfig.yaml delete deployment chat-app
+kubectl --kubeconfig tenant-a-kubeconfig.yaml get deployment chat-app
+```
+
+**Check:** the app is back. In our test it took 9 seconds. The setting `selfHeal: true` does this.
+
+- **prune: true** also deletes things from the cluster when you delete them from Git.
+- The passwords, the tenants' keys and their limits are **not** in Git, so Argo CD does not touch them.
+- The project `tenants` in `host-cluster/base/apps/projects.yaml` may install only inside the virtual clusters, never on the host.
+
+## 5. Look from both sides
+
+### Step 15: See the platform and open it
 
 **As Tenant A**, in its own cluster:
 
@@ -650,12 +753,12 @@ Output:
 
 ```text
 NAMESPACE     NAME                                                   READY   STATUS
-default       chat-app-8449c6b7f8-xncr4                              1/1     Running
-gateway       gateway-7c77cb6cdd-vzbsq                               1/1     Running
-kube-system   coredns-df8c87f55-dszp8                                1/1     Running
-monitoring    monitoring-grafana-6ffc5ffb4d-fww9r                    3/3     Running
-monitoring    monitoring-kube-prometheus-operator-86c6466949-snc2d   1/1     Running
-monitoring    monitoring-kube-state-metrics-599b97c458-sxg92         1/1     Running
+default       chat-app-576b764c56-qhkdf                              1/1     Running
+gateway       gateway-69c85d4b4f-n7bmt                               1/1     Running
+kube-system   coredns-df8c87f55-8gxfp                                1/1     Running
+monitoring    monitoring-grafana-6ffc5ffb4d-22f5z                    3/3     Running
+monitoring    monitoring-kube-prometheus-operator-86c6466949-bgbrm   1/1     Running
+monitoring    monitoring-kube-state-metrics-599b97c458-wrhk9         1/1     Running
 monitoring    prometheus-monitoring-kube-prometheus-prometheus-0     2/2     Running
 ```
 
@@ -669,14 +772,14 @@ Output:
 
 ```text
 NAME                                                              READY   STATUS
-tenant-a-0                                                             1/1     Running
-chat-app-8449c6b7f8-xncr4-x-default-x-tenant-a                         1/1     Running
-coredns-df8c87f55-dszp8-x-kube-system-x-tenant-a                       1/1     Running
-gateway-7c77cb6cdd-vzbsq-x-gateway-x-tenant-a                          1/1     Running
-monitoring-grafana-6ffc5ffb4d-fww9r-x-monitoring-x-tenant-a            3/3     Running
-monitoring-kube-prometheus-operator-86c6466949-snc2d-5c6cca6a93   1/1     Running
-monitoring-kube-state-metrics-599b97c458-sxg92-x-mon-ce5bbf9293   1/1     Running
-prometheus-monitoring-kube-prometheus-prometheus-0-x-833d438382   2/2     Running
+chat-app-576b764c56-qhkdf-x-default-x-tenant-a                    1/1     Running
+coredns-df8c87f55-8gxfp-x-kube-system-x-tenant-a                  1/1     Running
+gateway-69c85d4b4f-n7bmt-x-gateway-x-tenant-a                     1/1     Running
+monitoring-grafana-6ffc5ffb4d-22f5z-x-monitoring-x-tenant-a       3/3     Running
+monitoring-kube-prometheus-operator-86c6466949-bgbrm-728022fea3   1/1     Running
+monitoring-kube-state-metrics-599b97c458-wrhk9-x-mon-33a4ac58f3   1/1     Running
+prometheus-monitoring-kube-prometheus-prometheus-0-x-1b8510b5a8   2/2     Running
+tenant-a-0                                                        1/1     Running
 ```
 
 - `tenant-a-0` is the virtual control plane.
@@ -684,12 +787,12 @@ prometheus-monitoring-kube-prometheus-prometheus-0-x-833d438382   2/2     Runnin
 
 **How does a request find its tenant?**
 
-All users come in through the same door. The **hostname** in the web address decides which tenant gets the request.
+All users come in through the same door. The **hostname** in the web address decides which tenant gets the request:
 
 | Step | What happens |
 |---|---|
 | **1. Entry point** | On the laptop, kind sends port 8080 to the host gateway. On EKS, Route 53 points every address to one load balancer, which sends the traffic to the host gateway. |
-| **2. Host gateway** | It reads the hostname, for example `tenant-a.localhost`, and finds the matching route in `host-route.yaml`. |
+| **2. Host gateway** | It reads the hostname, for example `tenant-a.localhost`, and finds the matching route in the tenant's `host-route.yaml`. |
 | **3. Tenant's gateway** | It reads the hostname again. The tenant's `routes.yaml` sends `tenant-a.localhost` to the chat app and `grafana-tenant-a.localhost` to Grafana. |
 
 > The hostname only chooses the route. It is **not a login**: anyone who can reach the host gateway can open Tenant B's address. On a real platform, every app also needs its own login.
@@ -702,42 +805,43 @@ All users come in through the same door. The **hostname** in the web address dec
 | Tenant B's app | `tenant-b.localhost:8080/ask?q=Hello` | `tenant-b.example.com/ask?q=Hello` |
 | Tenant A's Grafana | `grafana-tenant-a.localhost:8080` | `grafana-tenant-a.example.com` |
 | Tenant B's Grafana | `grafana-tenant-b.localhost:8080` | `grafana-tenant-b.example.com` |
+| Argo CD | `argocd.localhost:8080` | `argocd.example.com` |
 | The platform team's Grafana | `grafana-platform.localhost:8080` | `grafana-platform.example.com` |
 | vCluster Platform | `platform.localhost:8080` | `platform.example.com` |
 
-The user is always `admin`. The passwords are in `tenant-a-grafana.key` and `tenant-b-grafana.key`. For the two platform pages use the password from Step 9.
+The user is always `admin`. The passwords are in `tenant-a-grafana.key` and `tenant-b-grafana.key`. For the platform team's Grafana and vCluster Platform use the one in `platform.key`. Argo CD has its own password, from Step 9.
 
 > On the laptop: if `tenant-a.localhost` does not open (Safari and some older systems), add this line to `/etc/hosts`, or on Windows to `C:\Windows\System32\drivers\etc\hosts`:
 
 ```text
-127.0.0.1 tenant-a.localhost tenant-b.localhost grafana-tenant-a.localhost grafana-tenant-b.localhost grafana-platform.localhost platform.localhost
+127.0.0.1 tenant-a.localhost tenant-b.localhost grafana-tenant-a.localhost grafana-tenant-b.localhost grafana-platform.localhost platform.localhost argocd.localhost
 ```
 
 On the laptop the `example.com` names work too. They do not point to the laptop, so we tell curl where to go:
 
 ```bash
 curl --resolve tenant-a.example.com:8080:127.0.0.1 "http://tenant-a.example.com:8080/ask?q=What+is+Kubernetes"
-curl --resolve tenant-c.example.com:8080:127.0.0.1 "http://tenant-c.example.com:8080/"
+curl --resolve tenant-z.example.com:8080:127.0.0.1 "http://tenant-z.example.com:8080/"
 ```
 
 Output:
 
 ```text
-{"tenant": "tenant-a", "answer": "The rest is silence. Today it is ...", "first_token_s": 0.56, "trace_id": "ea749d03cd6cc939941ba2dd686a0449"}
+{"tenant": "tenant-a", "answer": "Today is a nice sunny day. To be or not ", "first_token_s": 0.45, "trace_id": "f21f1d9f1db01d12d58424b929159d54"}
 404 page not found
 ```
 
-- There is no tenant called tenant-c, so it gets 404.
+- There is no tenant called tenant-z, so it gets 404.
 - The model is simulated, so the answers are sample text and not real answers.
 
-## 5. Test the isolation
+## 6. Test the isolation
 
-### Step 18: Can a tenant take more GPUs than its share?
+### Step 16: Can a tenant take more GPUs than its share?
 
 Tenant A asks for 2 GPUs, but its quota is 1:
 
 ```bash
-kubectl --kubeconfig tenant-a-kubeconfig.yaml apply -f tenants/tenant-a/gpu-pods.yaml
+kubectl --kubeconfig tenant-a-kubeconfig.yaml apply -f tenant-cluster/gpu-pods.yaml
 kubectl --kubeconfig tenant-a-kubeconfig.yaml get pods
 ```
 
@@ -745,9 +849,9 @@ Output:
 
 ```text
 NAME                        READY   STATUS    RESTARTS   AGE
-chat-app-8449c6b7f8-xncr4   1/1     Running   0          3m
-notebook-649bdc56f9-8jg7k   0/1     Pending   0          12s
-notebook-649bdc56f9-55hkj   1/1     Running   0          12s
+chat-app-576b764c56-qhkdf   1/1     Running   0          103s
+notebook-649bdc56f9-945dm   1/1     Running   0          12s
+notebook-649bdc56f9-q5d9p   0/1     Pending   0          12s
 ```
 
 The second pod stays Pending. The reason is in the events:
@@ -764,10 +868,10 @@ used: requests.nvidia.com/gpu=1, limited: requests.nvidia.com/gpu=1
 ```
 
 ```bash
-kubectl --kubeconfig tenant-a-kubeconfig.yaml delete -f tenants/tenant-a/gpu-pods.yaml
+kubectl --kubeconfig tenant-a-kubeconfig.yaml delete -f tenant-cluster/gpu-pods.yaml
 ```
 
-### Step 19: Can Tenant A reach something it should not?
+### Step 17: Can Tenant A reach something it should not?
 
 We tried these addresses from inside Tenant A's app pod:
 
@@ -776,7 +880,8 @@ We tried these addresses from inside Tenant A's app pod:
 | The AI gateway | **Reached** (200) |
 | vLLM directly | **Blocked** (timed out) |
 | Tenant B's app, gateway and Prometheus | **Blocked** (timed out) |
-| The platform's Prometheus and Grafana | **Blocked** (timed out) |
+| Argo CD, and the platform's Prometheus, Tempo and database | **Blocked** (timed out) |
+| Tenant B's Kubernetes API, and the internet | **Blocked** (timed out) |
 | The AI gateway's `/metrics` page, with Tenant A's key | **Refused** (401) |
 | Tenant B's Grafana, with Tenant A's password | **Refused** (401) |
 
@@ -789,9 +894,9 @@ VLLM=$(kubectl get svc vllm -n ai-platform -o jsonpath='{.spec.clusterIP}')
 kubectl --kubeconfig tenant-a-kubeconfig.yaml exec deploy/chat-app -- python -c "import urllib.request as u; u.urlopen('http://$VLLM:8000/health', timeout=4)"
 ```
 
-**Check:** it fails with `timed out`. On EKS, if it works, Calico is not enforcing the rules: go back to Step 3.
+**Check:** it fails with `timed out`. On EKS, if it works, Calico is not enforcing the rules: go back to Step 4.
 
-### Step 20: Can a noisy tenant slow down the others?
+### Step 18: Can a noisy tenant slow down the others?
 
 This is the most important test. `load_client.py` sends requests and measures the **time to first token**. First, Tenant B alone with 2 users for 12 seconds:
 
@@ -809,18 +914,18 @@ kubectl --kubeconfig tenant-b-kubeconfig.yaml exec deploy/chat-app -- python /ap
 Tenant B becomes very slow, because Tenant A fills all 8 slots. Set the limits and repeat the same test:
 
 ```bash
-python3 host-cluster/3-ai-service/tenant_key.py limit tenant-a
-python3 host-cluster/3-ai-service/tenant_key.py limit tenant-b
+python3 tenant-cluster/tenant_key.py limit tenant-a
+python3 tenant-cluster/tenant_key.py limit tenant-b
 ```
 
 Our results **on the laptop**. On a busy laptop every wait is longer, and on EKS your numbers will be different:
 
 |  | Tenant B alone | Noisy Tenant A, no limits | Noisy Tenant A, with limits |
 |---|---|---|---|
-| **Tenant B: typical wait** | 0.40 s | **7.59 s** | **0.38 s** |
-| **Tenant B: worst wait** | 0.83 s | 7.62 s | 1.35 s |
-| **Tenant B: answers** | 12 in 12 s | 6 in 25 s | 27 in 25 s |
-| **Tenant A: blocked (429)** | - | 0 | 2,094 |
+| **Tenant B: typical wait** | 0.41 s | **9.21 s** | **0.51 s** |
+| **Tenant B: worst wait** | 0.71 s | 9.54 s | 0.97 s |
+| **Tenant B: answers** | 14 in 12 s | 6 in 25 s | 26 in 25 s |
+| **Tenant A: blocked (429)** | - | 0 | 1,841 |
 
 **With limits, Tenant B gets its answers quickly again.** Tenant A still gets 4 requests at a time, and the rest are refused with error 429.
 
@@ -831,16 +936,16 @@ Our results **on the laptop**. On a busy laptop every wait is longer, and on EKS
 
 > The first three are built into LiteLLM. `max_output_tokens` is **our own** setting: LiteLLM only stores it, and our small script `limits.py` checks it.
 
-## 6. Watch it
+## 7. Watch it
 
-### Step 21: Open the dashboards
+### Step 19: Open the dashboards
 
-Open the three Grafana pages from Step 17:
+Open the three Grafana pages from Step 15:
 
 - **Tenant A's and Tenant B's Grafana** show only that tenant. You can see the 429 errors start when the limit is set.
 - **The platform team's Grafana** shows every tenant, the spend, the vLLM queue and the GPUs. With simulated GPUs, temperature and power say **No data**.
 
-### Step 22: Follow one request with OpenTelemetry
+### Step 20: Follow one request with OpenTelemetry
 
 Every answer from the app has a `trace_id`. In the platform team's Grafana open **Explore**, choose **Tempo** and **TraceQL**, and paste the ID. You see the time spent in both gateways, the app, LiteLLM and the model call.
 
@@ -851,76 +956,138 @@ You can also search. Slow Tenant B requests, and Tenant A requests that were ref
 {resource.k8s.namespace.name="tenant-a" && span.http.response.status_code=429}
 ```
 
-## 7. Use a real GPU (only EKS)
+## 8. Use a real GPU (only EKS)
 
-### Step 23: Change to the NVIDIA T4
+### Step 21: Change to the NVIDIA T4
 
-Skip this step if you do not need a real GPU. It adds about 0.54 USD per hour. Remove the simulated GPUs, start the GPU node and install the real GPU Operator:
+Skip this step if you do not need a real GPU. It adds about 0.54 USD per hour. First stop Argo CD from putting the simulated GPUs back, and remove them:
 
 ```bash
+kubectl patch application root -n argocd --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'
+kubectl delete application gpu-operator ai-service -n argocd --cascade=orphan
 kubectl delete deployment vllm -n ai-platform
-helm uninstall gpu-operator -n gpu-operator
+kubectl delete deploy,ds,cm,svc --all -n gpu-operator
 kubectl delete crd clusterpolicies.nvidia.com computedomains.resource.nvidia.com --ignore-not-found
 kubectl label node --all run.ai/simulated-gpu-node-pool-
-eksctl scale nodegroup --cluster tenant-lab-eks --name gpu --nodes 1
-helm upgrade -i gpu-operator gpu-operator --repo https://helm.ngc.nvidia.com/nvidia --version v26.7.3 -n gpu-operator -f eks/gpu-operator-values.yaml
-kubectl get nodes -o custom-columns='NODE:.metadata.name,GPUS:.status.allocatable.nvidia\.com/gpu'
 ```
 
-**Check:** there are three nodes, and after a few minutes the new one shows `1`.
+> The simulated operator brings a cut-down copy of two resource types, so we delete these before the real operator installs its own.
 
-> Helm does not delete CRDs. The simulated operator leaves a cut-down copy of two of them, so we delete these before the real operator installs its own.
-
-Start the real vLLM. The first start downloads a large image and the model (about 3 GB):
+Start the GPU node. Then point the root application to the overlay `eks-gpu` and send it to GitHub:
 
 ```bash
-kubectl apply -f eks/vllm-gpu.yaml
-kubectl rollout status deployment/vllm -n ai-platform --timeout=20m
+eksctl scale nodegroup --cluster tenant-lab-eks --name gpu --nodes 1
+perl -pi -e 's|overlays/eks$|overlays/eks-gpu|' argocd/root-eks.yaml
+git commit -am "use the real GPU"
+git push
+kubectl apply -f argocd/root-eks.yaml
+kubectl get applications -n argocd
+```
+
+**Check:** `gpu-operator` and `ai-service` come back, and after some minutes they are `Healthy`. The first start downloads a large image and the model (about 3 GB). Then check the GPU and ask a question:
+
+```bash
+kubectl get nodes -o custom-columns='NODE:.metadata.name,GPUS:.status.allocatable.nvidia\.com/gpu'
 curl "https://tenant-a.$DOMAIN/ask?q=What+is+Kubernetes"
 ```
 
-**Check:** now the answer is **real**, from Qwen 2.5 on the T4. Repeat Step 20 to get real numbers.
+**Check:** the new node shows `1`, and the answer is now **real**, from Qwen 2.5 on the T4. Repeat Step 18 to get real numbers.
+
+This is all that the overlay changes in vLLM:
+
+<details><summary><code>host-cluster/overlays/eks-gpu/ai-service/vllm-gpu.yaml</code></summary>
+
+```yaml
+# vllm-gpu.yaml - changes the simulated vLLM into the real one, on the T4
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm
+  namespace: ai-platform
+spec:
+  replicas: 1                                # one GPU, one pod
+  template:
+    metadata:
+      annotations:
+        run.ai/simulated-gpu-utilization: null
+    spec:
+      enableServiceLinks: false              # else Kubernetes sets VLLM_PORT to an address, and vLLM stops with an error
+      nodeSelector: { alpha.eksctl.io/nodegroup-name: gpu }
+      tolerations:
+        - { key: nvidia.com/gpu, operator: Exists, effect: NoSchedule }
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.36.0
+          args: ["--model", "Qwen/Qwen2.5-1.5B-Instruct", "--port", "8000", "--max-num-seqs", "8",
+                 "--dtype", "half", "--max-model-len", "4096",       # half: a T4 has no bfloat16; 8 slots, as 2 x 4 in the simulated lab
+                 "--otlp-traces-endpoint", "http://otel-collector.monitoring:4318/v1/traces"]
+          env:                               # the real vLLM adds its own step to each trace
+            - { name: OTEL_SERVICE_NAME, value: vllm }
+            - { name: OTEL_EXPORTER_OTLP_TRACES_PROTOCOL, value: http/protobuf }
+          ports:
+            - { name: http, containerPort: 8000 }
+          startupProbe:                      # the first start downloads the model (about 3 GB)
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 10
+            failureThreshold: 90
+          readinessProbe:
+            httpGet: { path: /health, port: 8000 }
+          resources:
+            requests: { cpu: "2", memory: 8Gi }
+            limits:
+              nvidia.com/gpu: 1
+          volumeMounts:
+            - { name: shm, mountPath: /dev/shm }
+      volumes:
+        - name: shm
+          emptyDir: { medium: Memory, sizeLimit: 2Gi }
+```
+
+</details>
 
 - `enableServiceLinks: false` in the file is important. Our Service is called `vllm`, so Kubernetes would set `VLLM_PORT` to an address, and vLLM would stop with an error.
 - The trace should show one more step, from **vLLM** itself.
-- There is only **one** GPU, and vLLM uses all of it. So Step 18 works only with the simulated GPUs.
+- There is only **one** GPU, and vLLM uses all of it. So Step 16 works only with the simulated GPUs.
 - A T4 has **no MIG**. To split a GPU between Tenant A and Tenant B you need an A100 or H100, which costs much more.
 
-## 8. Pause or delete the lab
+## 9. Pause or delete the lab
 
-### Step 24: Clean up
+### Step 22: Clean up
 
 **On the laptop**
 
-To free the memory but **keep everything**, stop the cluster and start it later. Wait about 2 minutes after the start:
+To free the memory but **keep everything**, stop the cluster and start it later. Wait a few minutes after the start:
 
 ```bash
 docker stop tenant-lab-worker tenant-lab-control-plane
 docker start tenant-lab-control-plane tenant-lab-worker
 ```
 
-This **deletes** the whole lab cluster, with both virtual clusters inside it:
+This **deletes** the whole lab cluster, with both virtual clusters inside it. Your files on GitHub stay:
 
 ```bash
 kind delete cluster --name tenant-lab
-rm -f tenant-a.key tenant-b.key tenant-a-grafana.key tenant-b-grafana.key tenant-a-kubeconfig.yaml tenant-b-kubeconfig.yaml
+rm -f *.key *-kubeconfig.yaml
 ```
 
 **On AWS EKS**
 
-**Do not skip this step.** The load balancer and the disks must go **before** the cluster, or you keep paying for them. Stop the tunnel from Step 10 with Ctrl+C. Then check where you are:
+**Do not skip this step.** The load balancer and the disks must go **before** the cluster, or you keep paying for them. Stop the tunnel from Step 9 with Ctrl+C. Then check where you are:
 
 ```bash
-source eks/env.sh
+source env.sh eks
 kubectl config current-context
 ```
 
 **Check:** the name contains `tenant-lab-eks`. If not, **stop**. One command below deletes **every disk claim in the cluster**.
 
+Argo CD goes first, or it would install everything again while we delete it:
+
 ```bash
+helm uninstall argocd -n argocd
 aws cloudformation delete-stack --stack-name tenant-lab-dns
-kubectl delete -f host-cluster/5-vcluster-platform/tenants.yaml
-helm uninstall traefik -n traefik
+kubectl delete -f tenant-cluster/platform-ui.yaml
+kubectl delete service public -n traefik
 aws elbv2 wait load-balancers-deleted --names tenant-lab-eks
 kubectl delete namespace tenant-a tenant-b ai-platform monitoring
 kubectl delete pvc --all -A
@@ -932,6 +1099,7 @@ kubectl get pv
 ```bash
 eksctl delete cluster --name tenant-lab-eks --region us-west-2 --disable-nodegroup-eviction --wait
 aws cloudformation delete-stack --stack-name tenant-lab-cert
+rm -f *.key *-kubeconfig.yaml
 ```
 
 Look for anything that is left:
@@ -947,23 +1115,39 @@ aws ec2 describe-volumes --filters Name=status,Values=available --query 'Volumes
 
 A record that starts with `_` may stay in Route 53. It is the certificate's proof record, it is free, and you can delete it.
 
-## 9. Common errors
+## 10. Common errors
+
+### While you install
 
 | Problem | What to do |
 |---|---|
-| `port is already allocated` in Step 2 | Stop the program that uses it, or change `hostPort` |
-| vLLM pods stay Pending | Check the node label in Step 2 and the pods in the `gpu-operator` namespace |
-| vCluster Platform restarts with `loft host not set` | Add `config.loftHost` to its values, as in Step 9 |
+| `port is already allocated` in Step 3 | Stop the program that uses it, or change `hostPort` |
+| vLLM pods stay Pending | Check the node label in Step 3 and the pods in the `gpu-operator` namespace |
+| An application is not `Healthy` | Open it in Argo CD and click the red part. Or run `kubectl describe application <name> -n argocd` |
+| Argo CD shows `repository not found` | Your copy on GitHub must be public, and `repoURL` must have your name (Step 1) |
+| Pods restart or everything is slow on the laptop | Docker needs more memory. Stop your other containers and clusters (`docker ps`), and give Docker 12 GB |
+| Your change does not arrive | Did you run `git push`? Argo CD reads GitHub, not your laptop |
+| `tenant-a-apps` shows `certificate signed by unknown authority` | The virtual cluster was deleted and made again. Run `connect.sh tenant-a`, then `kubectl rollout restart statefulset argocd-application-controller -n argocd` |
+| `401` from `tenant_key.py` | Load the settings from Step 2 again |
+
+### While you test
+
+| Problem | What to do |
+|---|---|
 | `503` or `404` from an address | Check both routes: `kubectl get httproute -A` on the host and in the tenant |
 | `connection refused` on 8443 | The virtual cluster is still starting. Check `kubectl get pods -n tenant-a` |
-| 401 from the AI gateway | The Secret has the wrong key. Create it again and restart the app |
+| 401 from the AI gateway | Run `connect.sh` for this tenant again and restart the app |
 | Grafana does not find a trace | Wait about 10 seconds. Tempo keeps the traces for 24 hours. Check `kubectl logs -n monitoring deploy/otel-collector` |
 | The GPU panels show 0 after you restart Docker | Run `kubectl delete cm topology-tenant-lab-worker -n gpu-operator`, then `kubectl rollout restart deploy,ds -n gpu-operator`. After a minute run `kubectl delete pod -n ai-platform -l app=vllm` |
-| EKS: pods stay Pending with `unbound PersistentVolumeClaims` | Apply `eks/storageclass.yaml` from Step 3 |
-| EKS: `EXTERNAL-IP` stays `<pending>` | Run `kubectl logs -n kube-system deploy/aws-load-balancer-controller`. The reason is in the last lines |
-| EKS: the certificate does not finish | The domain must use the name servers of this Route 53 zone. Compare them with `dig NS $DOMAIN` |
-| EKS: the browser cannot open any address | Your IP address changed. Run `source eks/env.sh`, set `CERT` again (Step 3 C), and repeat Step 5 |
-| EKS: `connection refused` on 8443, 8444 or 4000 | The tunnel from Step 10 is not running |
-| EKS: the GPU node does not start | AWS may have no free T4 at the moment. Wait and try again, and check the G and VT quota |
-| `401` from `tenant_key.py` | Load the settings from Step 1 again |
-| A variable is empty in a new terminal | `ZONE`, `CERT`, `T` and the others live in one terminal only. Run the command that sets it again |
+
+### Only on AWS EKS
+
+| Problem | What to do |
+|---|---|
+| Pods stay Pending with `unbound PersistentVolumeClaims` | Apply `eks/storageclass.yaml` from Step 4 |
+| `EXTERNAL-IP` stays `<pending>` | Run `kubectl logs -n kube-system deploy/aws-load-balancer-controller`. The reason is in the last lines |
+| The certificate does not finish | The domain must use the name servers of this Route 53 zone. Compare them with `dig NS $DOMAIN` |
+| The browser cannot open any address | Your IP address changed. Run `source env.sh eks`, set `CERT` again (Step 4 C), and repeat the first part of Step 8 |
+| `connection refused` on 8443, 8444 or 4000 | The tunnel from Step 9 is not running |
+| The GPU node does not start | AWS may have no free T4 at the moment. Wait and try again, and check the G and VT quota |
+| A variable is empty in a new terminal | `ZONE`, `CERT` and the others live in one terminal only. Run the command that sets it again |

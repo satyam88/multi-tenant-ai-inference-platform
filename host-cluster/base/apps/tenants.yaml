@@ -1,0 +1,65 @@
+# tenants.yaml - two ApplicationSets: they create the applications of every tenant
+# 1. One virtual cluster for each folder in tenant-cluster/overlays
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: tenant-vclusters
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "5" }
+spec:
+  goTemplate: true
+  generators:
+    - git:
+        repoURL: https://github.com/satyam88/multi-tenant-ai-inference-platform.git
+        revision: main
+        directories: [{ path: "tenant-cluster/overlays/*" }]
+  template:
+    metadata:
+      name: "{{.path.basename}}-vcluster"
+      annotations: { argocd.argoproj.io/manifest-generate-paths: /tenant-cluster }
+    spec:
+      project: platform
+      source:
+        repoURL: https://github.com/satyam88/multi-tenant-ai-inference-platform.git
+        targetRevision: main
+        path: "{{.path.path}}/vcluster"
+      destination: { name: in-cluster, namespace: "{{.path.basename}}" }
+      ignoreDifferences:
+        - group: gateway.networking.k8s.io
+          kind: HTTPRoute
+          jqPathExpressions: [".spec.rules[].filters"]                     # vCluster Platform adds a filter, for its sleep mode
+        - kind: Service
+          jqPathExpressions: ['.spec.ports[] | select(.name == "kubelet") | .nodePort']      # Kubernetes picks this port
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [CreateNamespace=true, SkipDryRunOnMissingResource=true]
+        retry: { limit: 10, refresh: true, backoff: { duration: 15s, factor: 1, maxDuration: 3m } }
+---
+# 2. The tenant's own tools and app, inside each virtual cluster that connect.sh has registered
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: tenant-apps
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "5" }
+spec:
+  goTemplate: true
+  generators:
+    - clusters:
+        selector:
+          matchLabels: { type: tenant }
+  template:
+    metadata:
+      name: "{{.name}}-apps"
+      annotations: { argocd.argoproj.io/manifest-generate-paths: /tenant-cluster }
+    spec:
+      project: tenants
+      source:
+        repoURL: https://github.com/satyam88/multi-tenant-ai-inference-platform.git
+        targetRevision: main
+        path: "tenant-cluster/overlays/{{.name}}/inside"
+      destination: { name: "{{.name}}", namespace: default }
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [SkipDryRunOnMissingResource=true]
+        retry: { limit: 10, refresh: true, backoff: { duration: 15s, factor: 1, maxDuration: 3m } }

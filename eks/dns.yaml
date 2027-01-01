@@ -1,4 +1,4 @@
-# dns.yaml - CloudFormation: six Route 53 names, all for the same load balancer
+# dns.yaml - CloudFormation: seven Route 53 names, all for the same load balancer
 AWSTemplateFormatVersion: "2010-09-09"
 Parameters:
   HostedZoneId: { Type: "AWS::Route53::HostedZone::Id" }
@@ -15,4 +15,5 @@ Resources:
         - { Name: tenant-b.example.com, Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }
         - { Name: grafana-tenant-b.example.com, Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }
         - { Name: platform.example.com, Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }
+        - { Name: argocd.example.com, Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }
         - { Name: grafana-platform.example.com, Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }

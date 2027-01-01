@@ -1,0 +1,8 @@
+# namespaces.yaml - the namespaces of the tenant's own gateway and monitoring
+apiVersion: v1
+kind: Namespace
+metadata: { name: gateway }
+---
+apiVersion: v1
+kind: Namespace
+metadata: { name: monitoring }

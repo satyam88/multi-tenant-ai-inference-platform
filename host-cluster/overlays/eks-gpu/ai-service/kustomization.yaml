@@ -1,0 +1,7 @@
+# ai-service with the real vLLM
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../base/ai-service
+patches:
+  - path: vllm-gpu.yaml

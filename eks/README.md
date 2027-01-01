@@ -1,17 +1,16 @@
 # The platform on AWS EKS
-Follow the [step-by-step guide](../docs/step-by-step.md) and use the parts marked "On AWS EKS" or "only EKS". `host-cluster/` and `tenants/` stay the same. This folder has only what is different on AWS.
+Follow the [step-by-step guide](../docs/step-by-step.md) and use the parts marked "On AWS EKS" or "only EKS". Argo CD installs the same `host-cluster/` and `tenant-cluster/` folders as on the laptop. This folder has only what AWS needs around them.
 
 | Order | File | What it does |
 |---|---|---|
-| 1 | `env.sh` | Region, domain, random passwords and a separate kubeconfig. Load it in every terminal |
-| 2 | `cluster.yaml` | EKS cluster with 2 normal nodes, and a GPU node group with 0 nodes |
-| 3 | `storageclass.yaml` | Default disk type (EBS gp3) |
-| 4 | `calico.yaml` | Enforces the network rules between the tenants |
-| 5 | `certificate.yaml` | HTTPS certificate for `*.example.com` |
-| 6 | `gateway-values.yaml` | The host gateway gets a Network Load Balancer |
-| 7 | `dns.yaml` | Six names in Route 53 |
-| 8 | `platform-values.yaml` | Address of the vCluster Platform UI |
-| 9 | `port-forward.sh` | Brings LiteLLM and the tenants' Kubernetes APIs to your laptop |
-| 10 | `gpu-operator-values.yaml`, `vllm-gpu.yaml` | Step 23: the real GPU and the real vLLM |
+| 1 | `cluster.yaml` | EKS cluster with 2 normal nodes, and a GPU node group with 0 nodes |
+| 2 | `storageclass.yaml` | Default disk type (EBS gp3) |
+| 3 | `calico.yaml` | Enforces the network rules between the tenants |
+| 4 | `certificate.yaml` | HTTPS certificate for `*.example.com` |
+| 5 | `load-balancer.yaml` | A Network Load Balancer in front of the host gateway |
+| 6 | `dns.yaml` | Seven names in Route 53 |
+| 7 | `port-forward.sh` | Brings LiteLLM and the tenants' Kubernetes APIs to your laptop |
+
+The settings are in `env.sh` in the root of the project. The real GPU is in `host-cluster/overlays/eks-gpu`.
 
 **Status (2027-01-01): checked, but not yet run on AWS.** The cluster costs money every hour, so always finish the clean-up step.
