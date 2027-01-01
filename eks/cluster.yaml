@@ -1,0 +1,44 @@
+# cluster.yaml - the host cluster on AWS EKS (this costs money every hour)
+apiVersion: eksctl.io/v1alpha5
+kind: ClusterConfig
+metadata:
+  name: tenant-lab-eks
+  region: us-west-2
+  version: "1.36"                            # the version vCluster 0.38 is tested on
+
+availabilityZones: [us-west-2a, us-west-2b]
+vpc:
+  nat: { gateway: Disable }                  # lab only: no NAT gateway, so the nodes use public subnets
+
+iam:
+  podIdentityAssociations:                   # lets the load balancer controller call AWS
+    - namespace: kube-system
+      serviceAccountName: aws-load-balancer-controller
+      createServiceAccount: true
+      wellKnownPolicies: { awsLoadBalancerController: true }
+
+addons:
+  - name: vpc-cni                            # gives every pod an address in the VPC
+    configurationValues: '{"env": {"ANNOTATE_POD_IP": "true"}}'      # Calico reads the pod address from here
+  - name: coredns
+  - name: kube-proxy
+  - name: eks-pod-identity-agent
+  - name: aws-ebs-csi-driver                 # disks for Prometheus, Grafana, Postgres and the vClusters
+    useDefaultPodIdentityAssociations: true
+
+managedNodeGroups:
+  - name: main
+    instanceType: m6i.xlarge
+    desiredCapacity: 2
+    minSize: 2
+    maxSize: 2
+    availabilityZones: [us-west-2a]          # one zone: an EBS disk cannot move to another zone
+    volumeSize: 50
+  - name: gpu                                # starts with 0 nodes: no GPU cost until you scale it to 1
+    instanceType: g4dn.xlarge                # 1 x NVIDIA T4, 16 GB
+    desiredCapacity: 0
+    minSize: 0
+    maxSize: 1
+    volumeSize: 100                          # the vLLM image and the model are large
+    taints:
+      - { key: nvidia.com/gpu, value: "true", effect: NoSchedule }     # only GPU pods run here

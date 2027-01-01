@@ -1,0 +1,8 @@
+# fake-gpu-values.yaml - one simulated GPU node pool: 4 x T4
+topology:
+  nodePoolLabelKey: run.ai/simulated-gpu-node-pool
+  nodePools:
+    t4:
+      gpuProduct: Tesla-T4
+      gpuCount: 4
+      gpuMemory: 15360                  # MiB

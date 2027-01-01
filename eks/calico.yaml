@@ -1,0 +1,31 @@
+# calico.yaml - Calico enforces the NetworkPolicies; the AWS VPC CNI still does the networking
+# Why not the network policies of the VPC CNI? They need the same port on the Service and the container.
+# vCluster uses 443 on the Service and 8443 on the container.
+apiVersion: operator.tigera.io/v1
+kind: Installation
+metadata:
+  name: default
+spec:
+  kubernetesProvider: EKS
+  cni:
+    type: AmazonVPC
+  calicoNetwork:
+    bgp: Disabled
+---
+# the VPC CNI writes each pod's address on the pod, so it needs the right to patch pods
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: aws-node-annotate-pods
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: aws-node-annotate-pods
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: aws-node-annotate-pods }
+subjects:
+  - { kind: ServiceAccount, name: aws-node, namespace: kube-system }

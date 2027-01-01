@@ -1,0 +1,26 @@
+# routes.yaml - Tenant B decides what each of its addresses opens (inside the virtual cluster)
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: chat-app
+  namespace: default
+spec:
+  parentRefs:
+    - { name: tenant-gateway, namespace: gateway }
+  hostnames: ["tenant-b.example.com", "tenant-b.localhost"]
+  rules:
+    - backendRefs:
+        - { name: chat-app, port: 8000 }
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: grafana
+  namespace: monitoring
+spec:
+  parentRefs:
+    - { name: tenant-gateway, namespace: gateway }
+  hostnames: ["grafana-tenant-b.example.com", "grafana-tenant-b.localhost"]
+  rules:
+    - backendRefs:
+        - { name: monitoring-grafana, port: 80 }

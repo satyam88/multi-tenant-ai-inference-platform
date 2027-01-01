@@ -1,0 +1,37 @@
+# app.yaml - a tenant's web app, deployed inside its own virtual cluster
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chat-app
+spec:
+  selector:
+    matchLabels: { app: chat-app }
+  template:
+    metadata:
+      labels: { app: chat-app }
+    spec:
+      containers:
+        - name: app
+          image: python:3.12-slim
+          command: ["python", "/app/app.py"]
+          envFrom:
+            - secretRef: { name: ai-key }      # TENANT and API_KEY
+          ports:
+            - { name: http, containerPort: 8000 }
+            - { name: metrics, containerPort: 9000 }     # not exposed outside the cluster
+          readinessProbe:
+            httpGet: { path: /, port: 8000 }
+          volumeMounts:
+            - { name: code, mountPath: /app }
+      volumes:
+        - name: code
+          configMap: { name: app-code }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: chat-app
+spec:
+  selector: { app: chat-app }
+  ports:
+    - port: 8000

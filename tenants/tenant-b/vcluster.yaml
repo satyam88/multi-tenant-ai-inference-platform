@@ -1,0 +1,61 @@
+# vcluster.yaml - Tenant B's virtual cluster (installed by the platform team on the HOST cluster)
+controlPlane:
+  service:
+    spec:
+      type: NodePort                         # lab only: the tenant reaches its API from the laptop
+    httpsNodePort: 30444
+  statefulSet:
+    persistence:
+      volumeClaim:
+        size: 1Gi
+
+exportKubeConfig:
+  context: tenant-b
+  server: https://localhost:8444
+
+networking:
+  replicateServices:
+    fromHost:                                # the AI gateway appears inside the virtual cluster
+      - from: ai-platform/litellm
+        to: default/ai-gateway
+      - from: monitoring/otel-collector      # and the place to send traces
+        to: default/otel-collector
+
+policies:
+  resourceQuota:                             # the most this tenant can take from the host cluster
+    enabled: true
+    quota:
+      requests.nvidia.com/gpu: 1
+      requests.cpu: 4
+      requests.memory: 8Gi
+      count/pods: 20
+      services.nodeports: 2                  # the virtual cluster's own Service uses both
+  networkPolicy:                             # the tenant's own pods can always talk to each other
+    enabled: true
+    controlPlane:
+      egress:                                # the virtual cluster reports to vCluster Platform
+        - to:
+            - namespaceSelector:
+                matchLabels: { kubernetes.io/metadata.name: vcluster-platform }
+    workload:
+      publicEgress:
+        enabled: false
+      ingress:                               # in: only from the host gateway
+        - from:
+            - namespaceSelector:
+                matchLabels: { kubernetes.io/metadata.name: traefik }
+      egress:                                # out: only to the AI gateway and the trace collector
+        - to:
+            - namespaceSelector:
+                matchLabels: { kubernetes.io/metadata.name: ai-platform }
+              podSelector:
+                matchLabels: { app: litellm }
+          ports:
+            - { port: 4000, protocol: TCP }
+        - to:
+            - namespaceSelector:
+                matchLabels: { kubernetes.io/metadata.name: monitoring }
+              podSelector:
+                matchLabels: { app.kubernetes.io/name: opentelemetry-collector }
+          ports:
+            - { port: 4318, protocol: TCP }

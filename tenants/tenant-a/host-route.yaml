@@ -1,0 +1,14 @@
+# host-route.yaml - Tenant A's addresses (applied by the platform team on the HOST cluster)
+# host gateway -> Tenant A's own gateway
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: tenant-a
+  namespace: tenant-a
+spec:
+  parentRefs:
+    - { name: host-gateway, namespace: traefik }
+  hostnames: ["tenant-a.example.com", "grafana-tenant-a.example.com", "tenant-a.localhost", "grafana-tenant-a.localhost"]
+  rules:
+    - backendRefs:
+        - { name: gateway-x-gateway-x-tenant-a, port: 80 }

@@ -1,0 +1,9 @@
+# mig-values.yaml - real GPU node: GPU Operator on the HOST cluster only, GPU split with MIG (A100, H100...)
+# DCGM exporter is installed with it. Then choose the split:
+#   kubectl label node <gpu-node> nvidia.com/mig.config=all-1g.5gb --overwrite     (A100 40 GB: 7 slices)
+mig:
+  strategy: single                           # every slice is requested as nvidia.com/gpu: 1
+migManager:
+  enabled: true
+dcgmExporter:
+  enabled: true

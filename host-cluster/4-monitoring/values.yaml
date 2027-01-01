@@ -1,0 +1,42 @@
+# values.yaml - Prometheus and Grafana of the platform team, on the host cluster
+alertmanager: { enabled: false }          # kept small for a laptop
+nodeExporter: { enabled: false }
+defaultRules: { create: false }
+kubeApiServer: { enabled: false }
+kubelet: { enabled: false }
+kubeControllerManager: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeEtcd: { enabled: false }
+kubeProxy: { enabled: false }
+coreDns: { enabled: false }
+
+prometheusOperator:
+  admissionWebhooks: { enabled: false }
+  tls: { enabled: false }
+
+prometheus:
+  prometheusSpec:
+    scrapeInterval: 10s
+    retention: 1d
+    podMonitorSelectorNilUsesHelmValues: false       # pick up every PodMonitor and ServiceMonitor
+    serviceMonitorSelectorNilUsesHelmValues: false
+    resources:
+      requests: { cpu: 50m, memory: 256Mi }
+      limits: { memory: 768Mi }
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources: { requests: { storage: 1Gi } }
+
+grafana:
+  admin:
+    existingSecret: grafana-login                    # the platform team's login
+  defaultDashboardsEnabled: false
+  persistence: { enabled: true, size: 1Gi }
+  sidecar:
+    datasources: { uid: prometheus }
+  additionalDataSources:                             # the traces, see tempo-values.yaml
+    - { name: Tempo, type: tempo, uid: tempo, url: "http://tempo.monitoring:3200", access: proxy }
+  grafana.ini:
+    analytics: { check_for_updates: false, check_for_plugin_updates: false }

@@ -1,0 +1,147 @@
+# litellm.yaml - the only door to the model: LiteLLM + Postgres (stores tenant keys, limits and spend)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: litellm
+  namespace: ai-platform
+stringData:                                      # lab values only
+  LITELLM_MASTER_KEY: sk-platform-1234
+  DATABASE_URL: postgresql://litellm:litellm@litellm-db:5432/litellm
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: litellm-config
+  namespace: ai-platform
+data:
+  config.yaml: |
+    model_list:
+      - model_name: qwen
+        litellm_params:
+          model: hosted_vllm/Qwen/Qwen2.5-1.5B-Instruct
+          api_base: http://vllm.ai-platform.svc.cluster.local:8000/v1
+          timeout: 120                           # seconds for a complete answer
+          stream_timeout: 30                     # seconds to wait for the next piece of a streamed answer
+          input_cost_per_token: 0.0000001        # internal price (USD), so spend is tracked per tenant
+          output_cost_per_token: 0.0000004
+    litellm_settings:
+      callbacks: ["prometheus", "otel", "limits.limits"]     # /metrics per tenant, and the output limit in limits.py
+      forward_traceparent_to_llm_provider: true  # the real vLLM continues the same trace
+    router_settings:
+      num_retries: 0                             # a retry would add more load to a busy GPU
+    general_settings:
+      master_key: os.environ/LITELLM_MASTER_KEY
+      database_url: os.environ/DATABASE_URL
+      cancel_on_disconnect: true                 # the user left: stop the request and free the GPU slot
+  limits.py: |
+    # one tenant must not hold a GPU slot with a very long answer
+    from litellm.integrations.custom_logger import CustomLogger
+
+    class Limits(CustomLogger):
+        async def async_pre_call_hook(self, user_api_key_dict, cache, data, call_type):
+            limit = (user_api_key_dict.metadata or {}).get("max_output_tokens", 256)      # set on the tenant's key
+            asked = data.pop("max_completion_tokens", None) or data.get("max_tokens") or limit
+            data["max_tokens"] = min(asked, limit)
+            data.pop("n", None)                  # one answer per request
+            return data
+
+    limits = Limits()
+---
+apiVersion: v1
+kind: PersistentVolumeClaim                      # keeps the keys and spend when the lab is stopped
+metadata:
+  name: litellm-db
+  namespace: ai-platform
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 1Gi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: litellm-db
+  namespace: ai-platform
+spec:
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: litellm-db }
+  template:
+    metadata:
+      labels: { app: litellm-db }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          env:
+            - { name: POSTGRES_USER, value: litellm }
+            - { name: POSTGRES_PASSWORD, value: litellm }
+            - { name: POSTGRES_DB, value: litellm }
+          ports:
+            - containerPort: 5432
+          readinessProbe:
+            exec: { command: ["pg_isready", "-U", "litellm"] }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data, subPath: pgdata }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: litellm-db }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: litellm-db
+  namespace: ai-platform
+spec:
+  selector: { app: litellm-db }
+  ports:
+    - port: 5432
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: litellm
+  namespace: ai-platform
+spec:
+  selector:
+    matchLabels: { app: litellm }
+  template:
+    metadata:
+      labels: { app: litellm }
+    spec:
+      containers:
+        - name: litellm
+          image: ghcr.io/berriai/litellm:v1.113.0
+          args: ["--config", "/app/config.yaml", "--port", "4000"]
+          envFrom:
+            - secretRef: { name: litellm }
+          env:                                   # traces, without the text of questions and answers
+            - { name: LITELLM_OTEL_V2, value: "true" }
+            - { name: OTEL_EXPORTER, value: otlp_http }
+            - { name: OTEL_ENDPOINT, value: "http://otel-collector.monitoring:4318" }
+            - { name: OTEL_SERVICE_NAME, value: litellm }
+          ports:
+            - { name: http, containerPort: 4000 }
+          startupProbe:                          # the first start creates the database tables
+            httpGet: { path: /health/liveliness, port: 4000 }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /health/readiness, port: 4000 }
+          volumeMounts:
+            - { name: config, mountPath: /app/config.yaml, subPath: config.yaml }
+            - { name: config, mountPath: /app/limits.py, subPath: limits.py }
+      volumes:
+        - name: config
+          configMap: { name: litellm-config }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: litellm
+  namespace: ai-platform
+  labels: { app: litellm }
+spec:
+  type: NodePort                                 # lab only: the admin reaches it on localhost:4000
+  selector: { app: litellm }
+  ports:
+    - { name: http, port: 4000, nodePort: 30400 }

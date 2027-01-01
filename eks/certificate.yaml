@@ -1,0 +1,15 @@
+# certificate.yaml - CloudFormation: one free HTTPS certificate for every address
+AWSTemplateFormatVersion: "2010-09-09"
+Parameters:
+  HostedZoneId: { Type: "AWS::Route53::HostedZone::Id" }
+Resources:
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: "*.example.com"         # covers tenant-a. and grafana-tenant-a. but not grafana.tenant-a.
+      ValidationMethod: DNS
+      DomainValidationOptions:               # the proof record is added to Route 53 for us
+        - DomainName: "*.example.com"
+          HostedZoneId: !Ref HostedZoneId
+Outputs:
+  Arn: { Value: !Ref Certificate }

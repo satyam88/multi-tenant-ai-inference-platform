@@ -1,0 +1,19 @@
+# gateway-values.yaml - used together with host-cluster/2-gateway/values.yaml
+# CERT_ARN and MY_IP are filled in by the command in the document
+service:
+  spec:
+    type: LoadBalancer
+    loadBalancerSourceRanges: ["MY_IP/32"]   # only your own address can open the lab
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-type: external            # the AWS Load Balancer Controller creates it
+    service.beta.kubernetes.io/aws-load-balancer-name: tenant-lab-eks
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+    service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
+    service.beta.kubernetes.io/aws-load-balancer-ssl-cert: CERT_ARN        # HTTPS ends at the load balancer
+    service.beta.kubernetes.io/aws-load-balancer-ssl-ports: "443"
+ports:
+  web:
+    exposedPort: 443
+    nodePort: null
+  websecure:
+    expose: { default: false }

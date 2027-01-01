@@ -1,0 +1,11 @@
+# values.yaml - vCluster Platform: one web UI for all the tenant clusters
+admin:
+  username: admin
+  passwordSecretRef: { name: platform-admin, key: password }
+env:
+  DISABLE_LOFT_ROUTER: "true"                # do not publish this UI on the internet through the vendor's domain
+config:
+  loftHost: platform.localhost:8080          # the address of the UI; on AWS: platform.example.com
+resources:                                   # smaller than the default, for a laptop
+  requests: { cpu: 100m, memory: 512Mi }
+  limits: { cpu: "2", memory: 2Gi }

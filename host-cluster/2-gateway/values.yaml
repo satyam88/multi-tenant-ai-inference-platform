@@ -1,0 +1,25 @@
+# values.yaml - the host gateway: Traefik with Gateway API, reachable on laptop port 8080
+service:
+  spec:
+    type: NodePort
+ports:
+  web:
+    nodePort: 30080
+providers:
+  kubernetesIngress: { enabled: false }
+  kubernetesCRD: { enabled: false }
+  kubernetesGateway: { enabled: true }
+gateway:
+  name: host-gateway
+  listeners:
+    web:
+      port: 8000
+      protocol: HTTP
+      namespacePolicy: { from: All }         # routes of every tenant may attach
+gatewayClass:
+  name: host-gateway
+tracing:
+  serviceName: host-gateway
+  otlp:
+    enabled: true
+    http: { enabled: true, endpoint: "http://otel-collector.monitoring:4318/v1/traces" }

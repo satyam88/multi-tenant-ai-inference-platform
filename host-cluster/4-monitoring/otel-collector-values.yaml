@@ -1,0 +1,45 @@
+# otel-collector-values.yaml - OpenTelemetry Collector: receives the traces of all tenants and sends them to Tempo
+fullnameOverride: otel-collector
+mode: deployment
+image: { repository: otel/opentelemetry-collector-k8s }
+clusterRole:                                  # the right to look up which pod sent a trace
+  create: true
+  rules:
+    - { apiGroups: [""], resources: [pods, namespaces], verbs: [get, list, watch] }
+    - { apiGroups: [apps], resources: [replicasets], verbs: [get, list, watch] }
+ports:                                        # only OTLP over HTTP
+  otlp: { enabled: false }
+  jaeger-compact: { enabled: false }
+  jaeger-thrift: { enabled: false }
+  jaeger-grpc: { enabled: false }
+  zipkin: { enabled: false }
+config:
+  receivers:
+    jaeger: null
+    zipkin: null
+    prometheus: null
+  processors:
+    resource/clean:                           # never trust the tenant name written by the sender
+      attributes:
+        - { key: k8s.namespace.name, action: delete }
+        - { key: k8s.pod.name, action: delete }
+    batch: null
+    k8s_attributes:                           # look it up from the sender's real IP address
+      extract:
+        metadata: [k8s.namespace.name, k8s.pod.name]
+      pod_association:
+        - sources: [ { from: connection } ]
+  exporters:
+    otlp_http/tempo:
+      endpoint: http://tempo.monitoring:4318
+  service:
+    pipelines:
+      logs: null
+      metrics: null
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, resource/clean, k8s_attributes]
+        exporters: [otlp_http/tempo]
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { memory: 256Mi }

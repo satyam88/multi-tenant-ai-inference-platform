@@ -1,0 +1,10 @@
+# monitor.yaml - tells the tenant's Prometheus to read the tenant's app
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: chat-app
+spec:
+  selector:
+    matchLabels: { app: chat-app }
+  podMetricsEndpoints:
+    - port: metrics

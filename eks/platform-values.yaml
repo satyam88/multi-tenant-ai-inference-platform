@@ -1,0 +1,3 @@
+# platform-values.yaml - used together with host-cluster/5-vcluster-platform/values.yaml
+config:
+  loftHost: platform.example.com

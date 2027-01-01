@@ -1,0 +1,9 @@
+# tempo-values.yaml - Grafana Tempo stores the traces. Only the platform team can read them
+fullnameOverride: tempo
+tempo:
+  retention: 24h
+  reportingEnabled: false                     # no usage reports to the vendor
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 768Mi }
+persistence: { enabled: true, size: 2Gi }

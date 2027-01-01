@@ -1,0 +1,18 @@
+# dns.yaml - CloudFormation: six Route 53 names, all for the same load balancer
+AWSTemplateFormatVersion: "2010-09-09"
+Parameters:
+  HostedZoneId: { Type: "AWS::Route53::HostedZone::Id" }
+  LoadBalancerDns: { Type: String }
+  LoadBalancerZone: { Type: String }
+Resources:
+  Records:
+    Type: AWS::Route53::RecordSetGroup
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      RecordSets:
+        - { Name: tenant-a.example.com, Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }
+        - { Name: grafana-tenant-a.example.com, Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }
+        - { Name: tenant-b.example.com, Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }
+        - { Name: grafana-tenant-b.example.com, Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }
+        - { Name: platform.example.com, Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }
+        - { Name: grafana-platform.example.com, Type: A, AliasTarget: { DNSName: !Ref LoadBalancerDns, HostedZoneId: !Ref LoadBalancerZone } }

@@ -1,0 +1,19 @@
+# time-slicing.yaml - real GPU without MIG (T4, L4, A10G): 4 pods take turns on each GPU
+# There is NO memory limit between the pods, so use it inside one tenant, not between tenants.
+# Apply this file first, then:
+#   helm upgrade gpu-operator ... --set devicePlugin.config.name=time-slicing --set devicePlugin.config.default=any
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: time-slicing
+  namespace: gpu-operator
+data:
+  any: |-
+    version: v1
+    sharing:
+      timeSlicing:
+        renameByDefault: true                # shown as nvidia.com/gpu.shared
+        failRequestsGreaterThanOne: true
+        resources:
+          - name: nvidia.com/gpu
+            replicas: 4

@@ -1,0 +1,37 @@
+# monitors.yaml - what the platform's Prometheus reads: the gateway, vLLM and the GPUs
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: litellm
+  namespace: ai-platform
+spec:
+  selector:
+    matchLabels: { app: litellm }
+  endpoints:
+    - port: http
+      path: /metrics/
+      authorization:                                 # the page needs the admin key
+        credentials: { name: litellm, key: LITELLM_MASTER_KEY }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: vllm
+  namespace: ai-platform
+spec:
+  selector:
+    matchLabels: { app: vllm }
+  podMetricsEndpoints:
+    - port: http
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: dcgm-exporter
+  namespace: gpu-operator
+spec:
+  selector:
+    matchLabels: { app: nvidia-dcgm-exporter }
+  endpoints:
+    - port: gpu-metrics
+      honorLabels: true                              # keep the pod and namespace that use the GPU
