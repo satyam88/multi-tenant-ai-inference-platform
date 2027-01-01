@@ -3,14 +3,15 @@
 #        python tenant_key.py limit  <tenant>            4 requests at a time, 20,000 tokens/min, 200 tokens per answer, 5 USD per 30 days
 #        python tenant_key.py info   <tenant>            limits and money spent
 # A tenant key may only call the model: "llm_api_routes" keeps tenants away from the gateway's /metrics page
-import json, pathlib, sys, urllib.request
+import json, os, pathlib, sys, urllib.request
 
 action, tenant = sys.argv[1], sys.argv[2]
+master = os.environ.get("LITELLM_MASTER_KEY", "sk-platform-1234")      # on EKS, eks/env.sh sets a random one
 file = pathlib.Path(f"{tenant}.key")                   # the key is kept in this file (lab only)
 
 def call(path, body=None):
     req = urllib.request.Request("http://localhost:4000" + path, json.dumps(body).encode() if body else None,
-                                 {"Content-Type": "application/json", "Authorization": "Bearer sk-platform-1234"})
+                                 {"Content-Type": "application/json", "Authorization": "Bearer " + master})
     return json.load(urllib.request.urlopen(req, timeout=30))
 
 if action == "create":
