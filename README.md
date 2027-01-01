@@ -58,6 +58,7 @@ Follow the **[step-by-step guide](docs/step-by-step.md)**. It has 24 steps, and 
 ## What I learned
 
 - Kubernetes isolation alone does not protect a shared model. Put the limits at the AI gateway.
+- Check what one tenant's failed request does to the others. LiteLLM pauses a model after some errors, so this lab sets `disable_cooldowns: true`.
 - Install the GPU Operator and DCGM once, on the host cluster.
 - Give every tenant its own dashboard, and trace every request with OpenTelemetry.
 

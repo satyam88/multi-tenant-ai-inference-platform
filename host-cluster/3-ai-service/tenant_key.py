@@ -2,7 +2,7 @@
 # Usage: python tenant_key.py create <tenant>            no limits yet
 #        python tenant_key.py limit  <tenant>            4 requests at a time, 20,000 tokens/min, 200 tokens per answer, 5 USD per 30 days
 #        python tenant_key.py info   <tenant>            limits and money spent
-# A tenant key may only call the model: "llm_api_routes" keeps tenants away from the gateway's /metrics page
+# A tenant key may only call the chat API and list the models, so tenants cannot open the gateway's /metrics page
 import json, os, pathlib, sys, urllib.request
 
 action, tenant = sys.argv[1], sys.argv[2]
@@ -16,7 +16,7 @@ def call(path, body=None):
 
 if action == "create":
     file.write_text(call("/key/generate", {"key_alias": tenant, "models": ["qwen"],
-                                                 "allowed_routes": ["llm_api_routes"]})["key"])
+                                                 "allowed_routes": ["/v1/chat/completions", "/v1/models"]})["key"])
     print("key saved in", file)
 elif action == "limit":
     call("/key/update", {"key": file.read_text(), "max_parallel_requests": 4, "tpm_limit": 20000,

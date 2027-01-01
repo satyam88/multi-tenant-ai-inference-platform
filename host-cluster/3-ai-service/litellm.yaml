@@ -29,6 +29,7 @@ data:
       forward_traceparent_to_llm_provider: true  # the real vLLM continues the same trace
     router_settings:
       num_retries: 0                             # a retry would add more load to a busy GPU
+      disable_cooldowns: true                    # one tenant's failed request must not pause the model for everyone
     general_settings:
       master_key: os.environ/LITELLM_MASTER_KEY
       database_url: os.environ/DATABASE_URL
@@ -42,7 +43,8 @@ data:
             limit = (user_api_key_dict.metadata or {}).get("max_output_tokens", 256)      # set on the tenant's key
             asked = data.pop("max_completion_tokens", None) or data.get("max_tokens") or limit
             data["max_tokens"] = min(asked, limit)
-            data.pop("n", None)                  # one answer per request
+            for name in ("n", "extra_body", "num_retries", "timeout", "stream_timeout"):      # the tenant may not change these
+                data.pop(name, None)
             return data
 
     limits = Limits()

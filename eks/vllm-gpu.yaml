@@ -13,6 +13,7 @@ spec:
     metadata:
       labels: { app: vllm }
     spec:
+      enableServiceLinks: false              # else Kubernetes sets VLLM_PORT to an address, and vLLM stops with an error
       nodeSelector: { alpha.eksctl.io/nodegroup-name: gpu }
       tolerations:
         - { key: nvidia.com/gpu, operator: Exists, effect: NoSchedule }

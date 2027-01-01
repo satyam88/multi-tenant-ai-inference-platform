@@ -780,7 +780,7 @@ We tried these addresses from inside Tenant A's app pod:
 | The AI gateway's `/metrics` page, with Tenant A's key | **Refused** (401) |
 | Tenant B's Grafana, with Tenant A's password | **Refused** (401) |
 
-The `/metrics` page shows the usage of **every** tenant. That is why a tenant key may only call the model.
+The `/metrics` page shows the usage of **every** tenant. That is why a tenant key may only call the chat API and list the models.
 
 Try vLLM yourself. The first command saves its address:
 
@@ -813,7 +813,7 @@ python3 host-cluster/3-ai-service/tenant_key.py limit tenant-a
 python3 host-cluster/3-ai-service/tenant_key.py limit tenant-b
 ```
 
-Our results **on the laptop**. On EKS your numbers will be different:
+Our results **on the laptop**. On a busy laptop every wait is longer, and on EKS your numbers will be different:
 
 |  | Tenant B alone | Noisy Tenant A, no limits | Noisy Tenant A, with limits |
 |---|---|---|---|
@@ -881,6 +881,7 @@ curl "https://tenant-a.$DOMAIN/ask?q=What+is+Kubernetes"
 
 **Check:** now the answer is **real**, from Qwen 2.5 on the T4. Repeat Step 20 to get real numbers.
 
+- `enableServiceLinks: false` in the file is important. Our Service is called `vllm`, so Kubernetes would set `VLLM_PORT` to an address, and vLLM would stop with an error.
 - The trace should show one more step, from **vLLM** itself.
 - There is only **one** GPU, and vLLM uses all of it. So Step 18 works only with the simulated GPUs.
 - A T4 has **no MIG**. To split a GPU between Tenant A and Tenant B you need an A100 or H100, which costs much more.

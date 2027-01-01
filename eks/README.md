@@ -12,6 +12,6 @@ Follow the [step-by-step guide](../docs/step-by-step.md) and use the parts marke
 | 7 | `dns.yaml` | Six names in Route 53 |
 | 8 | `platform-values.yaml` | Address of the vCluster Platform UI |
 | 9 | `port-forward.sh` | Brings LiteLLM and the tenants' Kubernetes APIs to your laptop |
-| 10 | `gpu-operator-values.yaml`, `vllm-gpu.yaml` | Part 2: the real GPU and the real vLLM |
+| 10 | `gpu-operator-values.yaml`, `vllm-gpu.yaml` | Step 23: the real GPU and the real vLLM |
 
 **Status (2027-01-01): checked, but not yet run on AWS.** The cluster costs money every hour, so always finish the clean-up step.

@@ -48,6 +48,8 @@ def ask(question, load_test, traceparent):
         code = 200
     except urllib.error.HTTPError as e:              # e.g. 429 = over the tenant's limit
         code, text = e.code, "the AI gateway refused the request"
+    except OSError:                                  # no connection, or no answer in time
+        code, text = 503, "the AI gateway did not answer"
     span = {"traceId": trace_id, "spanId": span_id, "parentSpanId": parent, "name": "ask the model", "kind": 3,
             "startTimeUnixNano": str(began), "endTimeUnixNano": str(time.time_ns()), "status": {"code": 1 if code == 200 else 2},
             "attributes": [{"key": "http.response.status_code", "value": {"intValue": str(code)}},
